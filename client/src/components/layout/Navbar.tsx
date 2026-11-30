@@ -12,31 +12,30 @@ function Navbar() {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isLoading, logout } = useAuth();
 
   const isLandlord = user?.role === "landlord";
   const isTenant = user?.role === "tenant";
 
-  const logoDestination = isLandlord
-    ? "/landlord/dashboard"
-    : isTenant
-      ? "/dashboard"
-      : "/properties";
+  // The root route handles the correct homepage for every role.
+  const logoDestination = "/";
 
-  const navigationLinks = isLandlord
-    ? [
-        { label: "My Listings", to: "/landlord/listings" },
-        { label: "Enquiries", to: "/landlord/enquiries" },
-        { label: "Dashboard", to: "/landlord/dashboard" },
-      ]
-    : isTenant
+  const navigationLinks = isLoading
+    ? []
+    : isLandlord
       ? [
-          { label: "Explore Properties", to: "/properties" },
-          { label: "Saved Properties", to: "/saved" },
-          { label: "My Enquiries", to: "/my-enquiries" },
-          { label: "Dashboard", to: "/dashboard" },
+          { label: "Enquiries", to: "/landlord/enquiries" },
+          { label: "My Listings", to: "/landlord/listings" },
+          { label: "Dashboard", to: "/landlord/dashboard" },
         ]
-      : [];
+      : isTenant
+        ? [
+            { label: "Explore Properties", to: "/properties" },
+            { label: "Saved Properties", to: "/saved" },
+            { label: "My Enquiries", to: "/my-enquiries" },
+            { label: "Dashboard", to: "/dashboard" },
+          ]
+        : [{ label: "Explore Properties", to: "/properties" }];
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -76,9 +75,12 @@ function Navbar() {
     setLoggingOut(true);
     closeMobileMenu();
 
-    logoutTimerRef.current = setTimeout(() => {
-      logout();
-      navigate("/login", { replace: true });
+    logoutTimerRef.current = setTimeout(async () => {
+      try {
+        await logout();
+      } finally {
+        navigate("/login", { replace: true });
+      }
     }, 300);
   };
 
@@ -143,7 +145,12 @@ function Navbar() {
 
         {/* Desktop actions */}
         <div className="hidden items-center gap-3 md:flex">
-          {!isAuthenticated ? (
+          {isLoading ? (
+            <div
+              aria-hidden="true"
+              className="h-10 w-52 animate-pulse rounded-lg bg-surface-muted"
+            />
+          ) : !isAuthenticated ? (
             <>
               <Link
                 to="/login"
@@ -215,41 +222,48 @@ function Navbar() {
         </div>
 
         {/* Mobile menu button */}
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen((previous) => !previous)}
-          aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={mobileMenuOpen}
-          aria-controls="dwello-mobile-menu"
-          disabled={loggingOut}
-          className="
-            flex h-10 w-10 items-center justify-center
-            rounded-lg border border-border text-ink
-            transition-colors duration-200
-            hover:border-brand/30 hover:bg-brand-light hover:text-brand
-            focus-visible:outline-none focus-visible:ring-2
-            focus-visible:ring-brand/30
-            md:hidden
-          "
-        >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.span
-              key={mobileMenuOpen ? "close" : "open"}
-              initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
-              animate={{ opacity: 1, rotate: 0, scale: 1 }}
-              exit={{ opacity: 0, rotate: 45, scale: 0.8 }}
-              transition={{ duration: 0.15 }}
-              className="flex"
-            >
-              {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
-            </motion.span>
-          </AnimatePresence>
-        </button>
+        {isLoading ? (
+          <div
+            aria-hidden="true"
+            className="h-10 w-10 animate-pulse rounded-lg bg-surface-muted md:hidden"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((previous) => !previous)}
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="dwello-mobile-menu"
+            disabled={loggingOut}
+            className="
+              flex h-10 w-10 items-center justify-center
+              rounded-lg border border-border text-ink
+              transition-colors duration-200
+              hover:border-brand/30 hover:bg-brand-light hover:text-brand
+              focus-visible:outline-none focus-visible:ring-2
+              focus-visible:ring-brand/30
+              md:hidden
+            "
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={mobileMenuOpen ? "close" : "open"}
+                initial={{ opacity: 0, rotate: -45, scale: 0.8 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={{ opacity: 0, rotate: 45, scale: 0.8 }}
+                transition={{ duration: 0.15 }}
+                className="flex"
+              >
+                {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+              </motion.span>
+            </AnimatePresence>
+          </button>
+        )}
       </div>
 
       {/* Mobile navigation */}
       <AnimatePresence>
-        {mobileMenuOpen && (
+        {mobileMenuOpen && !isLoading && (
           <motion.div
             id="dwello-mobile-menu"
             initial={{ opacity: 0, height: 0 }}
@@ -266,7 +280,6 @@ function Navbar() {
               aria-label="Mobile navigation"
               className="mx-auto flex max-w-[1280px] flex-col px-5 py-4 sm:px-6"
             >
-              {/* Role-based links */}
               {navigationLinks.map((item) => (
                 <NavLink
                   key={item.to}
@@ -319,7 +332,6 @@ function Navbar() {
                 </>
               ) : (
                 <>
-                  {/* Signed-in user */}
                   <Link
                     to="/profile"
                     onClick={closeMobileMenu}

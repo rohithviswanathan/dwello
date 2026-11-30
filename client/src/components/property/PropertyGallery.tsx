@@ -35,13 +35,33 @@ function PropertyGallery({
     setFullscreen(false);
   }, []);
 
+  // Keep the active index valid when the image collection changes.
+  useEffect(() => {
+    setActiveIndex((current) =>
+      totalImages === 0 ? 0 : Math.min(current, totalImages - 1),
+    );
+  }, [totalImages]);
+
+  // Fullscreen keyboard controls and scroll locking.
   useEffect(() => {
     if (!fullscreen) return;
 
+    const previousOverflow = document.body.style.overflow;
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeFullscreen();
-      if (event.key === "ArrowLeft") showPrevious();
-      if (event.key === "ArrowRight") showNext();
+      if (event.key === "Escape") {
+        closeFullscreen();
+      }
+
+      if (totalImages > 1 && event.key === "ArrowLeft") {
+        event.preventDefault();
+        showPrevious();
+      }
+
+      if (totalImages > 1 && event.key === "ArrowRight") {
+        event.preventDefault();
+        showNext();
+      }
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -49,9 +69,9 @@ function PropertyGallery({
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
+      document.body.style.overflow = previousOverflow;
     };
-  }, [fullscreen, closeFullscreen, showPrevious, showNext]);
+  }, [fullscreen, totalImages, closeFullscreen, showPrevious, showNext]);
 
   if (totalImages === 0) {
     return (

@@ -63,16 +63,32 @@ const fieldClassName =
 
 const labelClassName = "mb-1.5 block text-sm font-bold text-ink-secondary";
 
+const getLocalDateString = (date: Date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const today = getLocalDateString();
+
 const getDateInputValue = (value?: string) => {
-  if (!value) return new Date().toISOString().slice(0, 10);
+  if (!value) return getLocalDateString();
+
+  // Preserve date-only strings without timezone conversion.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value;
+  }
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return new Date().toISOString().slice(0, 10);
+    return getLocalDateString();
   }
 
-  return date.toISOString().slice(0, 10);
+  // Convert timestamps into the local date for the date input.
+  return getLocalDateString(date);
 };
 
 const createInitialForm = (listing?: any): PropertyForm => ({
@@ -96,7 +112,8 @@ function EditPropertyPage() {
   const navigate = useNavigate();
   const { listingId } = useParams();
 
-  const { getListingById, updateListing, refreshMyListings } = useListings();
+  const { getListingById, updateListing, refreshMyListings, isLoading } =
+    useListings();
 
   const listing = getListingById(listingId ?? "");
 
@@ -161,16 +178,19 @@ function EditPropertyPage() {
     }
 
     const rent = Number(form.rent);
+
     if (!form.rent.trim() || !Number.isFinite(rent) || rent <= 0) {
       nextErrors.rent = "Enter a valid monthly rent.";
     }
 
     const deposit = Number(form.deposit);
+
     if (!form.deposit.trim() || !Number.isFinite(deposit) || deposit < 0) {
       nextErrors.deposit = "Enter a valid deposit amount.";
     }
 
     const bedrooms = Number(form.bedrooms);
+
     if (
       form.bedrooms.trim() === "" ||
       !Number.isInteger(bedrooms) ||
@@ -181,6 +201,7 @@ function EditPropertyPage() {
     }
 
     const bathrooms = Number(form.bathrooms);
+
     if (
       form.bathrooms.trim() === "" ||
       !Number.isInteger(bathrooms) ||
@@ -191,40 +212,49 @@ function EditPropertyPage() {
     }
 
     const area = Number(form.areaSqFt);
+
     if (!form.areaSqFt.trim() || !Number.isInteger(area) || area <= 0) {
       nextErrors.areaSqFt = "Enter a valid whole-number property area.";
     }
 
     if (
       !form.availableFrom ||
-      Number.isNaN(new Date(form.availableFrom).getTime())
+      Number.isNaN(Date.parse(form.availableFrom)) ||
+      form.availableFrom < today
     ) {
-      nextErrors.availableFrom = "Select a valid availability date.";
+      nextErrors.availableFrom = "Select today or a future date.";
     }
 
     const existingImageCount = listing?.images?.length ?? 0;
 
     if (existingImageCount + selectedImages.length > MAX_IMAGES) {
-      nextErrors.images = `A property can have a maximum of ${MAX_IMAGES} images. You currently have ${existingImageCount}.`;
+      nextErrors.images = `A property can have a maximum of ${MAX_IMAGES} images. You currently have ${existingImageCount} existing images and ${selectedImages.length} new images selected.`;
     }
 
     setErrors(nextErrors);
+
     return Object.keys(nextErrors).length === 0;
   };
 
   const handleImageSelection = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
+
+    // Reset the input so the same file can be selected again.
+    event.target.value = "";
+
     const existingCount = listing?.images?.length ?? 0;
-    const availableSlots = MAX_IMAGES - existingCount;
+    const totalSelected = selectedImages.length;
+    const availableSlots = MAX_IMAGES - existingCount - totalSelected;
 
     setErrors((current) => ({ ...current, images: undefined }));
 
-    if (files.length > availableSlots) {
+    if (files.length === 0) return;
+
+    if (availableSlots <= 0 || files.length > availableSlots) {
       setErrors((current) => ({
         ...current,
-        images: `You can add only ${availableSlots} more image(s).`,
+        images: `You can add only ${Math.max(availableSlots, 0)} more image(s).`,
       }));
-      event.target.value = "";
       return;
     }
 
@@ -238,11 +268,11 @@ function EditPropertyPage() {
         ...current,
         images: "Only JPEG, PNG, or WebP images up to 10 MB each are allowed.",
       }));
-      event.target.value = "";
       return;
     }
 
-    setSelectedImages(files);
+    // Accumulate images from successive selections.
+    setSelectedImages((current) => [...current, ...files]);
     setSubmitError("");
   };
 
@@ -250,6 +280,8 @@ function EditPropertyPage() {
     setSelectedImages((current) =>
       current.filter((_, imageIndex) => imageIndex !== index),
     );
+
+    setErrors((current) => ({ ...current, images: undefined }));
   };
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
@@ -285,6 +317,7 @@ function EditPropertyPage() {
         await uploadPropertyImages(listing.id, selectedImages);
       }
 
+      // Refresh listing data after the update and image upload.
       await refreshMyListings();
 
       navigate("/landlord/listings", {
@@ -300,9 +333,31 @@ function EditPropertyPage() {
           ? error.message
           : "Unable to save your changes. Please try again.",
       );
+
       setIsSubmitting(false);
     }
   };
+
+  // Show loading state while the listing context is initially loading.
+  if (isLoading && !listing) {
+    return (
+      <main className="flex min-h-[65vh] items-center justify-center bg-canvas px-4">
+        <div className="w-full max-w-md rounded-2xl border border-border bg-white p-7 text-center shadow-soft">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light text-brand">
+            <Home size={22} />
+          </div>
+
+          <h1 className="font-display text-2xl font-semibold text-ink">
+            Loading property
+          </h1>
+
+          <p className="mt-2 text-sm leading-6 text-muted">
+            Fetching your property details...
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   if (!listing) {
     return (
@@ -311,12 +366,15 @@ function EditPropertyPage() {
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light text-brand">
             <Home size={22} />
           </div>
+
           <h1 className="font-display text-2xl font-semibold text-ink">
             Property not found
           </h1>
+
           <p className="mt-2 text-sm leading-6 text-muted">
             This listing may have been deleted or the link may be incorrect.
           </p>
+
           <button
             type="button"
             onClick={() => navigate("/landlord/listings")}
@@ -350,9 +408,11 @@ function EditPropertyPage() {
               <Home size={15} />
               Landlord workspace
             </div>
+
             <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
               Edit property
             </h1>
+
             <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
               Update your property information. Your listing status will remain
               unchanged.
@@ -382,10 +442,12 @@ function EditPropertyPage() {
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Home size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Basic information
                     </h2>
+
                     <p className="mt-1 text-xs text-muted">
                       Edit the title, description and property type.
                     </p>
@@ -397,6 +459,7 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-title">
                       Property title <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="edit-title"
                       className={fieldClassName}
@@ -407,6 +470,7 @@ function EditPropertyPage() {
                       placeholder="e.g. Spacious 2 BHK apartment"
                       maxLength={150}
                     />
+
                     {errors.title && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.title}
@@ -421,6 +485,7 @@ function EditPropertyPage() {
                     >
                       Description <span className="text-brand">*</span>
                     </label>
+
                     <textarea
                       id="edit-description"
                       className={`${fieldClassName} min-h-32 resize-y`}
@@ -431,6 +496,7 @@ function EditPropertyPage() {
                       placeholder="Describe the property, amenities and nearby facilities..."
                       maxLength={5000}
                     />
+
                     <div className="mt-1 flex justify-between gap-3">
                       {errors.description ? (
                         <p className="text-xs font-semibold text-danger">
@@ -441,6 +507,7 @@ function EditPropertyPage() {
                           Minimum 20 characters.
                         </span>
                       )}
+
                       <span className="shrink-0 text-xs text-muted">
                         {form.description.length}/5000
                       </span>
@@ -452,6 +519,7 @@ function EditPropertyPage() {
                       <label className={labelClassName} htmlFor="edit-type">
                         Property type
                       </label>
+
                       <select
                         id="edit-type"
                         className={fieldClassName}
@@ -476,6 +544,7 @@ function EditPropertyPage() {
                       >
                         Furnishing
                       </label>
+
                       <select
                         id="edit-furnishing"
                         className={fieldClassName}
@@ -499,10 +568,12 @@ function EditPropertyPage() {
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <MapPin size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Property location
                     </h2>
+
                     <p className="mt-1 text-xs text-muted">
                       Update the complete property address.
                     </p>
@@ -514,6 +585,7 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-address">
                       Locality / Address <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="edit-address"
                       className={fieldClassName}
@@ -524,6 +596,7 @@ function EditPropertyPage() {
                       placeholder="e.g. Whitefield, ITPL Main Road"
                       maxLength={500}
                     />
+
                     {errors.address && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.address}
@@ -536,6 +609,7 @@ function EditPropertyPage() {
                       <label className={labelClassName} htmlFor="edit-city">
                         City <span className="text-brand">*</span>
                       </label>
+
                       <input
                         id="edit-city"
                         className={fieldClassName}
@@ -546,6 +620,7 @@ function EditPropertyPage() {
                         placeholder="e.g. Bengaluru"
                         maxLength={100}
                       />
+
                       {errors.city && (
                         <p className="mt-1.5 text-xs font-semibold text-danger">
                           {errors.city}
@@ -557,6 +632,7 @@ function EditPropertyPage() {
                       <label className={labelClassName} htmlFor="edit-state">
                         State <span className="text-brand">*</span>
                       </label>
+
                       <input
                         id="edit-state"
                         className={fieldClassName}
@@ -567,6 +643,7 @@ function EditPropertyPage() {
                         placeholder="e.g. Karnataka"
                         maxLength={100}
                       />
+
                       {errors.state && (
                         <p className="mt-1.5 text-xs font-semibold text-danger">
                           {errors.state}
@@ -578,6 +655,7 @@ function EditPropertyPage() {
                       <label className={labelClassName} htmlFor="edit-pincode">
                         Pincode <span className="text-brand">*</span>
                       </label>
+
                       <input
                         id="edit-pincode"
                         className={fieldClassName}
@@ -588,6 +666,7 @@ function EditPropertyPage() {
                         placeholder="e.g. 560066"
                         maxLength={12}
                       />
+
                       {errors.pincode && (
                         <p className="mt-1.5 text-xs font-semibold text-danger">
                           {errors.pincode}
@@ -604,10 +683,12 @@ function EditPropertyPage() {
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Ruler size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Property details
                     </h2>
+
                     <p className="mt-1 text-xs text-muted">
                       Update pricing, area and room counts.
                     </p>
@@ -619,11 +700,13 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-rent">
                       Monthly rent <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <IndianRupee
                         size={16}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="edit-rent"
                         type="number"
@@ -636,6 +719,7 @@ function EditPropertyPage() {
                         placeholder="25000"
                       />
                     </div>
+
                     {errors.rent && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.rent}
@@ -647,11 +731,13 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-deposit">
                       Security deposit <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <IndianRupee
                         size={16}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="edit-deposit"
                         type="number"
@@ -664,6 +750,7 @@ function EditPropertyPage() {
                         placeholder="50000"
                       />
                     </div>
+
                     {errors.deposit && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.deposit}
@@ -675,6 +762,7 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-area">
                       Area (sq. ft.) <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="edit-area"
                       type="number"
@@ -687,6 +775,7 @@ function EditPropertyPage() {
                       }
                       placeholder="1200"
                     />
+
                     {errors.areaSqFt && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.areaSqFt}
@@ -698,11 +787,13 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-bedrooms">
                       Bedrooms <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <BedDouble
                         size={17}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="edit-bedrooms"
                         type="number"
@@ -716,6 +807,7 @@ function EditPropertyPage() {
                         }
                       />
                     </div>
+
                     {errors.bedrooms && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.bedrooms}
@@ -727,11 +819,13 @@ function EditPropertyPage() {
                     <label className={labelClassName} htmlFor="edit-bathrooms">
                       Bathrooms <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <Bath
                         size={17}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="edit-bathrooms"
                         type="number"
@@ -745,6 +839,7 @@ function EditPropertyPage() {
                         }
                       />
                     </div>
+
                     {errors.bathrooms && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.bathrooms}
@@ -759,15 +854,18 @@ function EditPropertyPage() {
                     >
                       Available from <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="edit-available-from"
                       type="date"
+                      min={today}
                       className={fieldClassName}
                       value={form.availableFrom}
                       onChange={(event) =>
                         updateField("availableFrom", event.target.value)
                       }
                     />
+
                     {errors.availableFrom && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.availableFrom}
@@ -783,10 +881,12 @@ function EditPropertyPage() {
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <ImageIcon size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Property images
                     </h2>
+
                     <p className="mt-1 text-xs text-muted">
                       Add more photos to your listing.
                     </p>
@@ -798,6 +898,7 @@ function EditPropertyPage() {
                     <p className="mb-2 text-xs font-bold text-ink-secondary">
                       Current images ({existingImages.length}/{MAX_IMAGES})
                     </p>
+
                     <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
                       {existingImages.map((image: any) => (
                         <div
@@ -809,6 +910,7 @@ function EditPropertyPage() {
                             alt="Property"
                             className="h-full w-full object-cover"
                           />
+
                           {image.isPrimary && (
                             <span className="absolute bottom-1.5 left-1.5 rounded-md bg-brand px-2 py-1 text-[10px] font-bold text-white">
                               Primary
@@ -827,12 +929,15 @@ function EditPropertyPage() {
                   <span className="mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-brand-light text-brand">
                     <Upload size={19} />
                   </span>
+
                   <span className="text-sm font-bold text-ink">
                     Add property photos
                   </span>
+
                   <span className="mt-1 text-xs text-muted">
                     JPEG, PNG or WebP · Maximum 10 MB per image
                   </span>
+
                   <input
                     id="edit-images"
                     type="file"
@@ -853,6 +958,7 @@ function EditPropertyPage() {
                     <p className="text-xs font-bold text-ink-secondary">
                       New images selected ({selectedImages.length})
                     </p>
+
                     {selectedImages.map((file, index) => (
                       <div
                         key={`${file.name}-${index}`}
@@ -863,10 +969,12 @@ function EditPropertyPage() {
                             size={15}
                             className="shrink-0 text-brand"
                           />
+
                           <span className="truncate text-xs font-medium text-ink">
                             {file.name}
                           </span>
                         </div>
+
                         <button
                           type="button"
                           onClick={() => removeSelectedImage(index)}
@@ -902,6 +1010,7 @@ function EditPropertyPage() {
                   <h2 className="text-sm font-extrabold text-ink">
                     Listing preview
                   </h2>
+
                   <p className="mt-1 text-xs text-muted">
                     Preview your updated details.
                   </p>
@@ -923,28 +1032,34 @@ function EditPropertyPage() {
                     <p className="line-clamp-2 text-sm font-extrabold text-ink">
                       {form.title || "Your property title"}
                     </p>
+
                     <p className="mt-1 flex items-center gap-1 text-xs text-muted">
                       <MapPin size={13} />
                       {form.address || "Locality"}
                       {form.city ? `, ${form.city}` : ""}
                     </p>
+
                     <p className="mt-3 text-lg font-extrabold text-brand">
                       {form.rent && Number(form.rent) > 0
                         ? `₹${Number(form.rent).toLocaleString("en-IN")}`
                         : "₹—"}
+
                       <span className="ml-1 text-xs font-medium text-muted">
                         / month
                       </span>
                     </p>
+
                     <div className="mt-3 flex flex-wrap gap-3 border-t border-border pt-3 text-xs font-semibold text-muted">
                       <span className="flex items-center gap-1">
                         <BedDouble size={14} />
                         {form.bedrooms || "—"} Beds
                       </span>
+
                       <span className="flex items-center gap-1">
                         <Bath size={14} />
                         {form.bathrooms || "—"} Baths
                       </span>
+
                       <span className="flex items-center gap-1">
                         <Ruler size={14} />
                         {form.areaSqFt || "—"} sq. ft.
@@ -960,8 +1075,10 @@ function EditPropertyPage() {
                     size={17}
                     className="mt-0.5 shrink-0 text-success"
                   />
+
                   <div>
                     <p className="text-sm font-bold text-ink">Ready to save?</p>
+
                     <p className="mt-1 text-xs leading-5 text-muted">
                       Your property details will be updated. Its current listing
                       status and existing photos will be preserved.

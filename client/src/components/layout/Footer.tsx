@@ -1,4 +1,4 @@
-import { ArrowUpRight, House, Mail, Globe, Users } from "lucide-react";
+import { House } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../hooks/AuthContext";
 
@@ -18,10 +18,7 @@ function Footer() {
           },
           {
             title: "Account",
-            links: [
-              { label: "My profile", to: "/profile" },
-              { label: "Edit profile", to: "/profile" },
-            ],
+            links: [{ label: "My profile", to: "/profile" }],
           },
         ]
       : user?.role === "tenant"
@@ -56,8 +53,7 @@ function Footer() {
             },
           ];
 
-  const logoDestination =
-    user?.role === "landlord" ? "/landlord/dashboard" : "/properties";
+  const logoDestination = "/";
 
   return (
     <footer className="bg-[#242424] text-white">
@@ -84,53 +80,6 @@ function Footer() {
               Find a place that feels like home. Discover rental properties and
               connect with landlords through Dwello.
             </p>
-
-            <a
-              href="mailto:hello@dwello.com"
-              className="
-                mt-5 inline-flex items-center gap-2
-                text-sm font-semibold text-white/75
-                transition-colors duration-200
-                hover:text-white
-              "
-            >
-              <Mail size={15} className="text-brand" />
-              hello@dwello.com
-              <ArrowUpRight size={13} />
-            </a>
-
-            {/* Social / external links */}
-            <div className="mt-5 flex items-center gap-2">
-              <a
-                href="https://www.instagram.com/"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Instagram"
-                className="
-                  flex h-9 w-9 items-center justify-center
-                  rounded-lg border border-white/10
-                  text-white/60 transition-all duration-200
-                  hover:border-brand hover:bg-brand hover:text-white
-                "
-              >
-                <Globe size={17} />
-              </a>
-
-              <a
-                href="https://www.linkedin.com/"
-                target="_blank"
-                rel="noreferrer"
-                aria-label="LinkedIn"
-                className="
-                  flex h-9 w-9 items-center justify-center
-                  rounded-lg border border-white/10
-                  text-white/60 transition-all duration-200
-                  hover:border-brand hover:bg-brand hover:text-white
-                "
-              >
-                <Users size={17} />
-              </a>
-            </div>
           </div>
 
           {/* Dynamic navigation groups */}

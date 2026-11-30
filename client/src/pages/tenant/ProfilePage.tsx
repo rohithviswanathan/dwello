@@ -42,50 +42,10 @@ interface NotificationPreferences {
   enquiryUpdates: boolean;
 }
 
-const DEFAULT_PROFILE: TenantProfile = {
-  name: "",
-  email: "",
-  phone: "",
-  location: "",
-};
-
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   emailNotifications: true,
   enquiryUpdates: true,
 };
-
-function getStoredProfile(
-  storageKey: string,
-  accountName: string,
-  accountEmail: string,
-): TenantProfile {
-  try {
-    const stored = localStorage.getItem(storageKey);
-
-    if (!stored) {
-      return {
-        ...DEFAULT_PROFILE,
-        name: accountName,
-        email: accountEmail,
-      };
-    }
-
-    const parsed = JSON.parse(stored) as Partial<TenantProfile>;
-
-    return {
-      ...DEFAULT_PROFILE,
-      ...parsed,
-      name: accountName,
-      email: accountEmail,
-    };
-  } catch {
-    return {
-      ...DEFAULT_PROFILE,
-      name: accountName,
-      email: accountEmail,
-    };
-  }
-}
 
 function getStoredPreferences(storageKey: string): NotificationPreferences {
   try {
@@ -106,12 +66,26 @@ function getStoredPreferences(storageKey: string): NotificationPreferences {
   }
 }
 
+function getAccountProfile(
+  name: string,
+  email: string,
+  phone?: string | null,
+  location?: string | null,
+): TenantProfile {
+  return {
+    name: name ?? "",
+    email: email ?? "",
+    phone: phone ?? "",
+    location: location ?? "",
+  };
+}
+
 function ProfilePage() {
   const navigate = useNavigate();
 
   const { favoriteIds } = useFavorites();
   const { enquiries } = useEnquiries();
-  const { listings } = useListings();
+  const { myListings } = useListings();
 
   const { user, logout, updateProfile } = useAuth();
 
@@ -122,15 +96,24 @@ function ProfilePage() {
 
   const accountId = user?.id ?? "guest";
 
-  const profileStorageKey = `dwello-profile-${accountId}`;
   const preferencesStorageKey = `dwello-preferences-${accountId}`;
 
   const [profile, setProfile] = useState<TenantProfile>(() =>
-    getStoredProfile(profileStorageKey, user?.name ?? "", user?.email ?? ""),
+    getAccountProfile(
+      user?.name ?? "",
+      user?.email ?? "",
+      user?.phone,
+      user?.location,
+    ),
   );
 
   const [form, setForm] = useState<TenantProfile>(() =>
-    getStoredProfile(profileStorageKey, user?.name ?? "", user?.email ?? ""),
+    getAccountProfile(
+      user?.name ?? "",
+      user?.email ?? "",
+      user?.phone,
+      user?.location,
+    ),
   );
 
   const [isEditing, setIsEditing] = useState(false);
@@ -153,21 +136,33 @@ function ProfilePage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [showSignOut, setShowSignOut] = useState(false);
 
-  // Persist profile details separately for each account.
+  // Keep profile information synchronized with the authenticated account.
   useEffect(() => {
-    try {
-      localStorage.setItem(profileStorageKey, JSON.stringify(profile));
-    } catch {
-      // Keep profile details available in the current session.
-    }
-  }, [profile, profileStorageKey]);
+    const accountProfile = getAccountProfile(
+      user?.name ?? "",
+      user?.email ?? "",
+      user?.phone,
+      user?.location,
+    );
+
+    setProfile(accountProfile);
+    setForm(accountProfile);
+    setIsEditing(false);
+    setErrorMessage("");
+    setSuccessMessage("");
+  }, [user?.id, user?.name, user?.email, user?.phone, user?.location]);
+
+  // Load preferences whenever the active account changes.
+  useEffect(() => {
+    setPreferences(getStoredPreferences(preferencesStorageKey));
+  }, [preferencesStorageKey]);
 
   // Persist notification preferences separately for each account.
   useEffect(() => {
     try {
       localStorage.setItem(preferencesStorageKey, JSON.stringify(preferences));
     } catch {
-      // Keep preferences available in the current session.
+      // Preferences remain available in the current session.
     }
   }, [preferences, preferencesStorageKey]);
 
@@ -176,7 +171,7 @@ function ProfilePage() {
     setErrorMessage("");
   };
 
-  const handleProfileSave = (event: FormEvent<HTMLFormElement>) => {
+  const handleProfileSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!form.name.trim()) {
@@ -184,7 +179,7 @@ function ProfilePage() {
       return;
     }
 
-    if (form.phone && !/^[+\d\s()-]{7,18}$/.test(form.phone)) {
+    if (form.phone && !/^[+\d\s()-]{7,18}$/.test(form.phone.trim())) {
       setErrorMessage("Please enter a valid phone number.");
       return;
     }
@@ -197,9 +192,14 @@ function ProfilePage() {
       location: form.location.trim(),
     };
 
+    setErrorMessage("");
+    setSuccessMessage("");
+
     try {
-      updateProfile({
+      await updateProfile({
         name: updatedProfile.name,
+        phone: updatedProfile.phone || null,
+        location: updatedProfile.location || null,
       });
 
       setProfile(updatedProfile);
@@ -211,7 +211,7 @@ function ProfilePage() {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "Unable to update your profile.",
+          : "Unable to update your profile. Please try again.",
       );
     }
   };
@@ -247,14 +247,20 @@ function ProfilePage() {
     });
 
     showSuccess(
-      "Demo password validation completed. Connect authentication to save a real password.",
+      "Password validation completed. Password updates are not connected to the backend yet.",
     );
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
     setShowSignOut(false);
-    logout();
-    navigate("/login", { replace: true });
+
+    try {
+      await logout();
+    } catch {
+      // AuthContext clears the local session even if the API request fails.
+    } finally {
+      navigate("/login", { replace: true });
+    }
   };
 
   const updatePreference = (
@@ -266,7 +272,7 @@ function ProfilePage() {
       [key]: value,
     }));
 
-    showSuccess("Your preferences have been saved.");
+    showSuccess("Your preferences have been saved in this browser.");
   };
 
   const displayName = user?.name || profile.name || "User";
@@ -275,7 +281,7 @@ function ProfilePage() {
     ? "Your details help tenants identify and contact you about your properties."
     : "Your details help landlords respond to your enquiries.";
 
-  const listingCount = listings.filter(
+  const listingCount = myListings.filter(
     (listing) => listing.status !== "archived",
   ).length;
 
@@ -632,9 +638,9 @@ function ProfilePage() {
                         </h3>
 
                         <p className="mt-1 text-sm leading-relaxed text-muted">
-                          Your account is currently running in frontend demo
-                          mode. Profile details are stored locally in this
-                          browser and are not synced to a server.
+                          Your name, phone number, and location are synchronized
+                          with your Dwello account. Your email address is
+                          managed through your account credentials.
                         </p>
                       </div>
                     </div>
@@ -669,8 +675,9 @@ function ProfilePage() {
                     </div>
 
                     <Alert variant="warning" className="mb-6">
-                      This is a frontend demonstration. No real password is
-                      changed or stored.
+                      Password changes are not connected to the backend yet. The
+                      form below performs validation only and does not change
+                      your actual account password.
                     </Alert>
 
                     <form
@@ -719,7 +726,7 @@ function ProfilePage() {
 
                       <div className="pt-2">
                         <Button type="submit" leftIcon={<KeyRound size={15} />}>
-                          Update password
+                          Validate password
                         </Button>
                       </div>
                     </form>
@@ -899,8 +906,7 @@ function ProfilePage() {
 
                     <p className="mt-3 rounded-lg bg-surface-muted px-3 py-2.5 text-xs text-muted">
                       Preferences are saved locally in this browser. Actual
-                      notifications will be connected when the backend is
-                      implemented.
+                      email and enquiry notifications are not connected yet.
                     </p>
                   </Card>
                 </motion.div>

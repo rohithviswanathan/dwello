@@ -31,7 +31,9 @@ const formatRupee = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(Number(amount) || 0);
 
-const formatDate = (date: string) => {
+const formatDate = (date?: string) => {
+  if (!date) return "Recently";
+
   const parsedDate = new Date(date);
 
   if (Number.isNaN(parsedDate.getTime())) return "Recently";
@@ -41,6 +43,14 @@ const formatDate = (date: string) => {
     month: "short",
     year: "numeric",
   });
+};
+
+const getTimestamp = (date?: string | null) => {
+  if (!date) return 0;
+
+  const timestamp = new Date(date).getTime();
+
+  return Number.isNaN(timestamp) ? 0 : timestamp;
 };
 
 // ======================================================
@@ -53,10 +63,8 @@ const statusStyles: Record<string, string> = {
   rejected: "bg-danger-light text-danger",
 };
 
-const listingStatusStyles: Record<ListingStatus, string> = {
+const listingStatusStyles: Partial<Record<ListingStatus, string>> = {
   available: "bg-success-light text-success",
-  new: "bg-info-light text-info",
-  rented: "bg-surface-muted text-muted",
   draft: "bg-warning-light text-warning",
   archived: "bg-surface-muted text-muted",
 };
@@ -121,9 +129,7 @@ function LandLordDashboardPage() {
     () =>
       [...enquiries]
         .sort(
-          (a, b) =>
-            new Date(b.submittedAt).getTime() -
-            new Date(a.submittedAt).getTime(),
+          (a, b) => getTimestamp(b.submittedAt) - getTimestamp(a.submittedAt),
         )
         .slice(0, 5),
     [enquiries],
@@ -136,11 +142,7 @@ function LandLordDashboardPage() {
   const recentListings = useMemo(
     () =>
       [...myListings]
-        .sort(
-          (a, b) =>
-            new Date(b.createdAt ?? 0).getTime() -
-            new Date(a.createdAt ?? 0).getTime(),
-        )
+        .sort((a, b) => getTimestamp(b.createdAt) - getTimestamp(a.createdAt))
         .slice(0, 4),
     [myListings],
   );
@@ -399,13 +401,13 @@ function LandLordDashboardPage() {
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-light text-sm font-extrabold text-brand">
-                        T
+                        {(enquiry.tenantName || "T").charAt(0).toUpperCase()}
                       </div>
 
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-bold text-ink">
-                            Tenant enquiry
+                            {enquiry.tenantName || "Tenant"}
                           </h3>
 
                           <span
@@ -462,11 +464,11 @@ function LandLordDashboardPage() {
                   <MessageSquare size={21} />
                 </span>
 
-                <h3 className="mt-3 text-sm font-bold text-ink">
+                <h3 className="mt-3 pt-2 text-sm font-bold text-ink">
                   No enquiries yet
                 </h3>
 
-                <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-muted">
+                <p className="mx-auto mt-1 pt-1 text-xs leading-relaxed text-muted">
                   Tenant enquiries will appear here when someone expresses
                   interest in a property.
                 </p>
@@ -665,19 +667,27 @@ function LandLordDashboardPage() {
               {recentListings.map((property) => (
                 <Link
                   key={property.id}
-                  to="/landlord/listings"
+                  to={`/landlord/listings/${property.id}/edit`}
                   className="group overflow-hidden rounded-2xl border border-border bg-white shadow-soft transition-all duration-200 hover:-translate-y-1 hover:border-brand/20 hover:shadow-card"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden bg-surface-muted">
-                    <img
-                      src={property.image}
-                      alt={property.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
+                    {property.image ? (
+                      <img
+                        src={property.image}
+                        alt={property.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-muted">
+                        <Building2 size={34} />
+                      </div>
+                    )}
 
                     <span
                       className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold capitalize ${
-                        listingStatusStyles[property.status]
+                        listingStatusStyles[property.status] ??
+                        "bg-surface-muted text-muted"
                       }`}
                     >
                       {property.status}
@@ -701,6 +711,11 @@ function LandLordDashboardPage() {
                           / month
                         </span>
                       </p>
+
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-brand">
+                        Edit
+                        <ChevronRight size={13} />
+                      </span>
                     </div>
                   </div>
                 </Link>
@@ -710,11 +725,11 @@ function LandLordDashboardPage() {
             <div className="rounded-2xl border border-dashed border-border-strong bg-white px-5 py-10 text-center">
               <Building2 size={25} className="mx-auto text-muted" />
 
-              <h3 className="mt-3 text-sm font-bold text-ink">
+              <h3 className="mt-3 pt-1 text-sm font-bold text-ink">
                 No properties yet
               </h3>
 
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 pt-1 text-xs text-muted">
                 Add your first rental property to get started.
               </p>
 

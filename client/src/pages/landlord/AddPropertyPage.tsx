@@ -33,7 +33,15 @@ const fieldClassName =
 
 const labelClassName = "mb-1.5 block text-sm font-bold text-ink-secondary";
 
-const today = new Date().toLocaleDateString("en-CA");
+const getLocalDateString = (date: Date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const today = getLocalDateString();
 
 // ======================================================
 // FORM TYPES
@@ -323,8 +331,12 @@ function AddPropertyPage() {
       nextErrors.area = "Enter a valid area in square feet.";
     }
 
-    if (!form.availableFrom || Number.isNaN(Date.parse(form.availableFrom))) {
-      nextErrors.availableFrom = "Select a valid availability date.";
+    if (
+      !form.availableFrom ||
+      Number.isNaN(Date.parse(form.availableFrom)) ||
+      form.availableFrom < today
+    ) {
+      nextErrors.availableFrom = "Select today or a future date.";
     }
 
     setErrors(nextErrors);
@@ -391,16 +403,16 @@ function AddPropertyPage() {
       // STEP 3: Publish only after image uploads succeed.
       if (status === "available") {
         await updateListingStatus(propertyId, "available");
-      } else {
-        // Refresh landlord listings so uploaded images are included.
-        try {
-          await refreshMyListings();
-        } catch (refreshError) {
-          console.error(
-            "Property was saved, but listing refresh failed:",
-            refreshError,
-          );
-        }
+      }
+
+      // STEP 4: Refresh landlord listings to synchronize the latest property data.
+      try {
+        await refreshMyListings();
+      } catch (refreshError) {
+        console.error(
+          "Property was saved, but listing refresh failed:",
+          refreshError,
+        );
       }
 
       navigate("/landlord/listings", {
@@ -414,10 +426,30 @@ function AddPropertyPage() {
     } catch (error) {
       console.error("Unable to save property:", error);
 
-      setSubmitError(
-        error instanceof Error
+      const apiError = error as {
+        response?: {
+          data?: {
+            message?: string;
+            errors?: Array<{ field?: string; message?: string }>;
+          };
+        };
+      };
+      const errorMessage =
+        apiError.response?.data?.message ||
+        (error instanceof Error
           ? error.message
-          : "Something went wrong while saving your property. Please try again.",
+          : "Something went wrong while saving your property. Please try again.");
+      const validationDetails = apiError.response?.data?.errors
+        ?.map(({ field, message }) =>
+          field && message ? `${field}: ${message}` : message,
+        )
+        .filter(Boolean)
+        .join(" ");
+
+      setSubmitError(
+        validationDetails
+          ? `${errorMessage} ${validationDetails}`
+          : errorMessage,
       );
     } finally {
       setIsSubmitting(false);
@@ -924,6 +956,7 @@ function AddPropertyPage() {
                     <input
                       id="property-available-from"
                       type="date"
+                      min={today}
                       className={fieldClassName}
                       value={form.availableFrom}
                       onChange={(event) =>

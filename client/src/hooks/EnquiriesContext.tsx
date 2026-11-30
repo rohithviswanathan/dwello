@@ -18,22 +18,64 @@ import { useAuth } from "./AuthContext";
 
 export type EnquiryStatus = "pending" | "accepted" | "rejected";
 
+export interface EnquiryImage {
+  id: string;
+  url: string;
+  publicId?: string;
+  isPrimary: boolean;
+  sortOrder?: number;
+  propertyId?: string;
+  createdAt?: string;
+}
+
+export interface EnquiryProperty {
+  id: string;
+  title: string;
+  description?: string;
+  address: string;
+  city: string;
+  state?: string;
+  pincode?: string;
+  rent: number;
+  deposit?: number;
+  bedrooms?: number;
+  bathrooms?: number;
+  areaSqFt?: number;
+  propertyType?: string;
+  furnishing?: string;
+  images: EnquiryImage[];
+  landlord?: {
+    id?: string;
+    name?: string;
+    avatarUrl?: string | null;
+  };
+}
+
 export interface Enquiry {
   id: string;
   propertyId: string;
+
+  // Complete property data returned by the backend.
+  property: EnquiryProperty;
+
+  // Flattened fields retained for existing page compatibility.
   propertyTitle: string;
   propertyLocation: string;
   city: string;
   propertyImage: string;
   rent: number;
+
   tenantName: string;
   tenantEmail: string;
   tenantPhone?: string;
   tenantAvatarUrl?: string;
+
   landlordName?: string;
   landlordAvatarUrl?: string;
+
   message: string;
   submittedAt: string;
+  updatedAt: string;
   status: EnquiryStatus;
 }
 
@@ -65,6 +107,61 @@ interface EnquiriesProviderProps {
   children: ReactNode;
 }
 
+interface EnquiryApiImage {
+  id?: string;
+  url?: string;
+  publicId?: string;
+  isPrimary?: boolean;
+  sortOrder?: number;
+  propertyId?: string;
+  createdAt?: string;
+}
+
+interface EnquiryApiProperty {
+  id?: string;
+  title?: string;
+  description?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  rent?: number | string;
+  deposit?: number | string;
+  bedrooms?: number;
+  bathrooms?: number;
+  areaSqFt?: number;
+  propertyType?: string;
+  furnishing?: string;
+  images?: EnquiryApiImage[];
+  landlord?: {
+    id?: string;
+    name?: string;
+    avatarUrl?: string | null;
+  };
+}
+
+interface EnquiryApiResponse {
+  id: string;
+  propertyId: string;
+  message?: string;
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  property?: EnquiryApiProperty;
+  tenant?: {
+    id?: string;
+    name?: string;
+    email?: string;
+    phone?: string | null;
+    avatarUrl?: string | null;
+  };
+}
+
+interface CurrentUserInfo {
+  name?: string;
+  email?: string;
+}
+
 function getErrorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null && "response" in error) {
     const response = (
@@ -89,8 +186,8 @@ function getErrorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
-function mapEnquiryStatus(status: string): EnquiryStatus {
-  switch (status.toUpperCase()) {
+function mapEnquiryStatus(status?: string): EnquiryStatus {
+  switch (status?.toUpperCase()) {
     case "ACCEPTED":
       return "accepted";
     case "REJECTED":
@@ -101,42 +198,92 @@ function mapEnquiryStatus(status: string): EnquiryStatus {
 }
 
 function mapEnquiry(
-  enquiry: any,
+  enquiry: EnquiryApiResponse,
   role: "tenant" | "landlord",
-  currentUser: any,
+  currentUser: CurrentUserInfo,
 ): Enquiry {
-  const property = enquiry.property ?? {};
-  const images = Array.isArray(property.images) ? property.images : [];
+  const apiProperty = enquiry.property ?? {};
+
+  const images: EnquiryImage[] = (apiProperty.images ?? []).map(
+    (image, index) => ({
+      id: image.id ?? `image-${index}`,
+      url: image.url ?? "",
+      publicId: image.publicId,
+      isPrimary: image.isPrimary ?? false,
+      sortOrder: image.sortOrder,
+      propertyId: image.propertyId,
+      createdAt: image.createdAt,
+    }),
+  );
 
   const primaryImage =
-    images.find((image: any) => image.isPrimary)?.url ?? images[0]?.url ?? "";
+    images.find((image) => image.isPrimary)?.url ?? images[0]?.url ?? "";
+
+  const property: EnquiryProperty = {
+    id: apiProperty.id ?? enquiry.propertyId,
+    title: apiProperty.title ?? "Property",
+    description: apiProperty.description,
+    address: apiProperty.address ?? "",
+    city: apiProperty.city ?? "",
+    state: apiProperty.state,
+    pincode: apiProperty.pincode,
+    rent: Number(apiProperty.rent ?? 0),
+    deposit:
+      apiProperty.deposit !== undefined
+        ? Number(apiProperty.deposit)
+        : undefined,
+    bedrooms: apiProperty.bedrooms,
+    bathrooms: apiProperty.bathrooms,
+    areaSqFt: apiProperty.areaSqFt,
+    propertyType: apiProperty.propertyType,
+    furnishing: apiProperty.furnishing,
+    images,
+    landlord: apiProperty.landlord
+      ? {
+          id: apiProperty.landlord.id,
+          name: apiProperty.landlord.name,
+          avatarUrl: apiProperty.landlord.avatarUrl,
+        }
+      : undefined,
+  };
 
   const tenant = enquiry.tenant ?? {};
-  const landlord = property.landlord ?? {};
+  const landlord = property.landlord;
+
+  const submittedAt = enquiry.createdAt ?? enquiry.updatedAt ?? "";
+  const updatedAt = enquiry.updatedAt ?? submittedAt;
 
   return {
     id: enquiry.id,
     propertyId: enquiry.propertyId,
-    propertyTitle: property.title ?? "Property",
-    propertyLocation: property.address ?? "",
-    city: property.city ?? "",
+
+    // Nested backend property data.
+    property,
+
+    // Flattened compatibility fields.
+    propertyTitle: property.title,
+    propertyLocation: property.address,
+    city: property.city,
     propertyImage: primaryImage,
-    rent: Number(property.rent ?? 0),
+    rent: property.rent,
 
     tenantName:
-      tenant.name ?? (role === "tenant" ? currentUser?.name : "") ?? "Tenant",
+      tenant.name ??
+      (role === "tenant" ? currentUser.name : undefined) ??
+      "Tenant",
 
     tenantEmail:
-      tenant.email ?? (role === "tenant" ? currentUser?.email : "") ?? "",
+      tenant.email ?? (role === "tenant" ? currentUser.email : undefined) ?? "",
 
     tenantPhone: tenant.phone ?? undefined,
     tenantAvatarUrl: tenant.avatarUrl ?? undefined,
 
-    landlordName: landlord.name ?? undefined,
-    landlordAvatarUrl: landlord.avatarUrl ?? undefined,
+    landlordName: landlord?.name,
+    landlordAvatarUrl: landlord?.avatarUrl ?? undefined,
 
     message: enquiry.message ?? "",
-    submittedAt: enquiry.createdAt ?? enquiry.updatedAt ?? "",
+    submittedAt,
+    updatedAt,
     status: mapEnquiryStatus(enquiry.status),
   };
 }
@@ -167,8 +314,8 @@ export function EnquiriesProvider({ children }: EnquiriesProviderProps) {
           ? await getReceivedEnquiries()
           : await getMyEnquiries();
 
-      const mappedEnquiries = (response ?? []).map((enquiry: any) =>
-        mapEnquiry(enquiry, role, user),
+      const mappedEnquiries = (response ?? []).map(
+        (enquiry: EnquiryApiResponse) => mapEnquiry(enquiry, role, user),
       );
 
       setEnquiries(mappedEnquiries);
@@ -198,7 +345,6 @@ export function EnquiriesProvider({ children }: EnquiriesProviderProps) {
           message: data.message,
         });
 
-        // Reload the tenant's enquiries to obtain the complete property data.
         await refreshEnquiries();
       } catch (err) {
         const message = getErrorMessage(err);
@@ -241,6 +387,7 @@ export function EnquiriesProvider({ children }: EnquiriesProviderProps) {
               ? {
                   ...enquiry,
                   status: mapEnquiryStatus(updatedEnquiry.status),
+                  updatedAt: updatedEnquiry.updatedAt ?? enquiry.updatedAt,
                 }
               : enquiry,
           ),

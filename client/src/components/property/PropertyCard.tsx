@@ -15,13 +15,13 @@ export interface PropertyCardData {
   propertyType: string;
   furnishing: string;
   image: string;
-  status?: "new" | "available" | "draft" | "rented" | "archived";
+  status?: "available" | "draft" | "archived";
 }
 
 interface PropertyCardProps {
   property: PropertyCardData;
   isFavorite?: boolean;
-  onFavoriteToggle?: (propertyId: string) => void;
+  onFavoriteToggle?: (propertyId: string) => void | Promise<void>;
   className?: string;
 }
 
@@ -57,7 +57,7 @@ function PropertyCard({
     // Only tenants can modify favorites.
     if (user.role !== "tenant") return;
 
-    onFavoriteToggle?.(property.id);
+    void onFavoriteToggle?.(property.id);
   };
 
   const handleCardClick = () => {
@@ -68,14 +68,6 @@ function PropertyCard({
     available: {
       label: "Available",
       className: "bg-success-light text-success",
-    },
-    new: {
-      label: "New",
-      className: "bg-brand-light text-brand",
-    },
-    rented: {
-      label: "Rented",
-      className: "bg-warning-light text-warning",
     },
     draft: {
       label: "Draft",

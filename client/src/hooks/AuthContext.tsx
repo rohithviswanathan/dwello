@@ -64,7 +64,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setUser(currentUser);
         }
       } catch {
-        clearSession();
+        if (mounted) {
+          clearSession();
+        }
       } finally {
         if (mounted) {
           setIsLoading(false);
@@ -72,7 +74,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     }
 
-    restoreSession();
+    void restoreSession();
 
     return () => {
       mounted = false;

@@ -22,7 +22,6 @@ export default function LoginPage() {
 
   const { login } = useAuth();
 
-  // Capture the incoming redirect state before clearing browser history state.
   const [redirectState] = useState<LoginLocationState | null>(
     () => location.state as LoginLocationState | null,
   );
@@ -34,8 +33,6 @@ export default function LoginPage() {
       ? redirectState.from
       : redirectState?.from?.pathname;
 
-  // Clear redirect state from the current history entry.
-  // The message and destination remain available through component state.
   useEffect(() => {
     if (location.state) {
       navigate(location.pathname, {
@@ -49,6 +46,21 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const getRoleHomePath = (role: string) =>
+    role === "landlord" ? "/landlord/enquiries" : "/";
+
+  const isAllowedRedirect = (path: string, role: string) => {
+    if (!path.startsWith("/") || path.startsWith("//")) {
+      return false;
+    }
+
+    if (role === "landlord") {
+      return path.startsWith("/landlord/");
+    }
+
+    return !path.startsWith("/landlord/");
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,12 +76,15 @@ export default function LoginPage() {
         password,
       });
 
-      const defaultPath =
-        authenticatedUser.role === "landlord"
-          ? "/landlord/dashboard"
-          : "/dashboard";
+      const roleHomePath = getRoleHomePath(authenticatedUser.role);
 
-      navigate(requestedPath || defaultPath, {
+      const destination =
+        requestedPath &&
+        isAllowedRedirect(requestedPath, authenticatedUser.role)
+          ? requestedPath
+          : roleHomePath;
+
+      navigate(destination, {
         replace: true,
       });
     } catch (err: unknown) {
@@ -95,7 +110,6 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-canvas px-4 py-10">
       <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-white shadow-card md:grid-cols-2">
-        {/* Branding panel */}
         <div className="relative hidden flex-col justify-between overflow-hidden bg-ink p-9 text-white md:flex">
           <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand/20 blur-3xl" />
           <div className="absolute -bottom-20 -left-20 h-64 w-64 rounded-full bg-brand/15 blur-3xl" />
@@ -133,7 +147,6 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Login form */}
         <div className="flex items-center justify-center p-6 sm:p-10">
           <div className="w-full max-w-md">
             <div className="mb-8 md:hidden">

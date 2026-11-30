@@ -1,32 +1,19 @@
 import { useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
-
 import { motion } from "motion/react";
-
 import { ArrowDownUp, SlidersHorizontal } from "lucide-react";
 
 import SearchBar from "../../components/property/SearchBar";
-
 import FilterPanel, {
   type PropertyFilters,
 } from "../../components/property/FilterPanel";
-
 import PropertyGrid from "../../components/property/PropertyGrid";
-
-import type { PropertyCardData } from "../../components/property/PropertyCard";
-
 import Pagination from "../../components/ui/Pagination";
-
 import Badge from "../../components/ui/Badge";
 
 import { useFavorites } from "../../hooks/FavouritesContext";
-
-import { INITIAL_LISTINGS, useListings } from "../../hooks/ListingsContext";
+import { useListings } from "../../hooks/ListingsContext";
 import { useAuth } from "../../hooks/AuthContext";
-
-// Temporary compatibility export for pages that haven't migrated yet.
-// These pages will be connected to ListingsContext in the next steps.
-export const MOCK_PROPERTIES: PropertyCardData[] = INITIAL_LISTINGS;
 
 const PAGE_SIZE = 6;
 
@@ -43,6 +30,7 @@ type SortOption = "recommended" | "rent-low" | "rent-high" | "area";
 
 export default function PropertiesPage() {
   const [searchValue, setSearchValue] = useState("");
+
   const { user } = useAuth();
   const isLandlord = user?.role === "landlord";
 
@@ -53,41 +41,41 @@ export default function PropertiesPage() {
     useState<PropertyFilters>(DEFAULT_FILTERS);
 
   const [sortBy, setSortBy] = useState<SortOption>("recommended");
-
   const [currentPage, setCurrentPage] = useState(1);
 
   const { isFavorite, toggleFavorite } = useFavorites();
 
-  const { listings } = useListings();
+  const { listings, isLoading, error } = useListings();
 
   // Only published and available listings should appear to tenants.
   const publishedProperties = useMemo(
-    () =>
-      listings.filter(
-        (property) =>
-          property.status === "available" || property.status === "new",
-      ),
+    () => listings.filter((property) => property.status === "available"),
     [listings],
   );
 
-  // Location suggestions are now generated from shared listing data.
+  // Location suggestions are generated from actual listing data.
   const suggestions = useMemo(() => {
+    const query = searchValue.trim().toLowerCase();
+
     const locations = Array.from(
-      new Set(publishedProperties.map((property) => property.location)),
+      new Set(
+        publishedProperties.flatMap((property) => [
+          property.location,
+          property.city,
+        ]),
+      ),
     );
 
     return locations
-      .filter((location) =>
-        location.toLowerCase().includes(searchValue.trim().toLowerCase()),
-      )
+      .filter((location) => location.toLowerCase().includes(query))
       .slice(0, 5)
       .map((location) => ({
         label: location,
-        description: "Bengaluru",
+        description: "Property location",
       }));
   }, [publishedProperties, searchValue]);
 
-  // Search, filtering and sorting use the shared listings.
+  // Search, filtering and sorting use backend listings.
   const filteredProperties = useMemo(() => {
     const query = searchValue.trim().toLowerCase();
 
@@ -98,13 +86,15 @@ export default function PropertiesPage() {
         property.location.toLowerCase().includes(query) ||
         property.city.toLowerCase().includes(query);
 
+      const rent = Number(property.rent) || 0;
+      const bedrooms = Number(property.bedrooms) || 0;
+      const bathrooms = Number(property.bathrooms) || 0;
+
       const matchesMinRent =
-        !appliedFilters.minRent ||
-        property.rent >= Number(appliedFilters.minRent);
+        !appliedFilters.minRent || rent >= Number(appliedFilters.minRent);
 
       const matchesMaxRent =
-        !appliedFilters.maxRent ||
-        property.rent <= Number(appliedFilters.maxRent);
+        !appliedFilters.maxRent || rent <= Number(appliedFilters.maxRent);
 
       const matchesType =
         !appliedFilters.propertyType ||
@@ -113,14 +103,14 @@ export default function PropertiesPage() {
       const matchesBedrooms =
         !appliedFilters.bedrooms ||
         (appliedFilters.bedrooms === "5+"
-          ? property.bedrooms >= 5
-          : property.bedrooms === Number(appliedFilters.bedrooms));
+          ? bedrooms >= 5
+          : bedrooms === Number(appliedFilters.bedrooms));
 
       const matchesBathrooms =
         !appliedFilters.bathrooms ||
         (appliedFilters.bathrooms === "4+"
-          ? property.bathrooms >= 4
-          : property.bathrooms === Number(appliedFilters.bathrooms));
+          ? bathrooms >= 4
+          : bathrooms === Number(appliedFilters.bathrooms));
 
       const matchesFurnishing =
         !appliedFilters.furnishing ||
@@ -139,28 +129,21 @@ export default function PropertiesPage() {
 
     switch (sortBy) {
       case "rent-low":
-        filtered.sort((a, b) => a.rent - b.rent);
-        break;
+        return [...filtered].sort((a, b) => Number(a.rent) - Number(b.rent));
 
       case "rent-high":
-        filtered.sort((a, b) => b.rent - a.rent);
-        break;
+        return [...filtered].sort((a, b) => Number(b.rent) - Number(a.rent));
 
       case "area":
-        filtered.sort((a, b) => b.area - a.area);
-        break;
+        return [...filtered].sort((a, b) => Number(b.area) - Number(a.area));
 
       default:
-        break;
+        return filtered;
     }
-
-    return filtered;
   }, [publishedProperties, searchValue, appliedFilters, sortBy]);
 
   const totalPages = Math.ceil(filteredProperties.length / PAGE_SIZE);
 
-  // Prevent an empty page if listings are removed while the user
-  // is viewing a later pagination page.
   const safeCurrentPage = Math.min(currentPage, Math.max(totalPages, 1));
 
   const paginatedProperties = filteredProperties.slice(
@@ -173,7 +156,7 @@ export default function PropertiesPage() {
   };
 
   const handleApplyFilters = () => {
-    setAppliedFilters(draftFilters);
+    setAppliedFilters({ ...draftFilters });
     setCurrentPage(1);
   };
 
@@ -254,7 +237,9 @@ export default function PropertiesPage() {
                 </h2>
 
                 <p className="mt-1 text-sm text-muted">
-                  {filteredProperties.length} properties found
+                  {isLoading
+                    ? "Loading properties..."
+                    : `${filteredProperties.length} properties found`}
                 </p>
               </div>
 
@@ -285,18 +270,24 @@ export default function PropertiesPage() {
               </div>
             </div>
 
-            <PropertyGrid
-              properties={paginatedProperties}
-              columns={3}
-              loading={false}
-              skeletonCount={PAGE_SIZE}
-              emptyTitle="No properties found"
-              emptyDescription="Try changing your search or adjusting the filters to discover more properties."
-              onFavoriteToggle={toggleFavorite}
-              isFavorite={isFavorite}
-            />
+            {error && !isLoading ? (
+              <div className="rounded-2xl border border-danger/20 bg-danger-light p-5 text-center">
+                <p className="text-sm font-semibold text-danger">{error}</p>
+              </div>
+            ) : (
+              <PropertyGrid
+                properties={paginatedProperties}
+                columns={3}
+                loading={isLoading}
+                skeletonCount={PAGE_SIZE}
+                emptyTitle="No properties found"
+                emptyDescription="Try changing your search or adjusting the filters to discover more properties."
+                onFavoriteToggle={toggleFavorite}
+                isFavorite={isFavorite}
+              />
+            )}
 
-            {totalPages > 1 && (
+            {!isLoading && !error && totalPages > 1 && (
               <div className="mt-7 flex justify-center">
                 <Pagination
                   currentPage={safeCurrentPage}

@@ -34,8 +34,8 @@ export interface Property {
   description: string;
   propertyType: string;
   furnishing: string;
-  rent: number;
-  deposit: number;
+  rent: number | string;
+  deposit: number | string;
   bedrooms: number;
   bathrooms: number;
   areaSqFt: number;

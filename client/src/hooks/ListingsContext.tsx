@@ -29,12 +29,7 @@ import {
 // TYPES
 // ======================================================
 
-export type ListingStatus =
-  | "new"
-  | "available"
-  | "draft"
-  | "rented"
-  | "archived";
+export type ListingStatus = "available" | "draft" | "archived";
 
 export type Listing = Omit<PropertyCardData, "status"> & {
   status: ListingStatus;
@@ -223,6 +218,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     const loadListings = async () => {
       setIsLoading(true);
       setError(null);
+      setMyListings([]);
 
       try {
         const requests: Promise<void>[] = [refreshListings()];
@@ -307,14 +303,12 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     async (id: string, status: ListingStatus): Promise<Listing> => {
       const existingListing = myListings.find((listing) => listing.id === id);
 
-      if (!existingListing) {
-        throw new Error("Property not found in your listings.");
-      }
-
       let property: Property;
 
       if (status === "available") {
         property = await publishProperty(id);
+      } else if (!existingListing) {
+        throw new Error("Property not found in your listings.");
       } else if (status === "archived") {
         property = await archiveProperty(id);
       } else if (status === "draft") {
@@ -337,9 +331,10 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
 
       const updatedListing = mapPropertyToListing(property);
 
-      setMyListings((current) =>
-        current.map((item) => (item.id === id ? updatedListing : item)),
-      );
+      setMyListings((current) => [
+        updatedListing,
+        ...current.filter((item) => item.id !== id),
+      ]);
 
       if (updatedListing.status === "available") {
         setListings((current) => [

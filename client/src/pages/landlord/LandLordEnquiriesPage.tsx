@@ -59,6 +59,10 @@ const STATUS_CONFIG: Record<
   },
 };
 
+// ======================================================
+// HELPERS
+// ======================================================
+
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -67,7 +71,7 @@ function formatCurrency(amount: number) {
   }).format(Number(amount) || 0);
 }
 
-function formatDate(date: string) {
+function formatDate(date?: string | null) {
   if (!date) return "Not specified";
 
   const parsed = new Date(date);
@@ -81,7 +85,7 @@ function formatDate(date: string) {
   });
 }
 
-function formatDateTime(date: string) {
+function formatDateTime(date?: string | null) {
   if (!date) return "Unknown date";
 
   const parsed = new Date(date);
@@ -97,14 +101,29 @@ function formatDateTime(date: string) {
   });
 }
 
-function getInitials(name: string) {
-  return name
-    .trim()
+function getTimestamp(date?: string | null) {
+  if (!date) return 0;
+
+  const timestamp = new Date(date).getTime();
+
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function getInitials(name?: string | null) {
+  const normalizedName = name?.trim();
+
+  if (!normalizedName) return "T";
+
+  return normalizedName
     .split(/\s+/)
     .slice(0, 2)
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 }
+
+// ======================================================
+// ENQUIRY CARD
+// ======================================================
 
 interface EnquiryCardProps {
   enquiry: Enquiry;
@@ -138,20 +157,21 @@ function EnquiryCard({
               {enquiry.tenantAvatarUrl ? (
                 <img
                   src={enquiry.tenantAvatarUrl}
-                  alt={enquiry.tenantName}
+                  alt={enquiry.tenantName || "Tenant"}
                   className="h-full w-full object-cover"
                 />
               ) : (
-                getInitials(enquiry.tenantName || "Tenant")
+                getInitials(enquiry.tenantName)
               )}
             </div>
 
             <div className="min-w-0">
               <h3 className="truncate text-sm font-extrabold text-ink sm:text-base">
-                {enquiry.tenantName}
+                {enquiry.tenantName || "Tenant"}
               </h3>
+
               <p className="mt-0.5 truncate text-xs text-muted sm:text-sm">
-                {enquiry.tenantEmail}
+                {enquiry.tenantEmail || "Email not provided"}
               </p>
             </div>
           </div>
@@ -170,7 +190,7 @@ function EnquiryCard({
             {enquiry.propertyImage ? (
               <img
                 src={enquiry.propertyImage}
-                alt={enquiry.propertyTitle}
+                alt={enquiry.propertyTitle || "Property"}
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               />
             ) : (
@@ -182,7 +202,7 @@ function EnquiryCard({
 
           <div className="min-w-0 flex-1">
             <h4 className="line-clamp-1 text-sm font-extrabold text-ink">
-              {enquiry.propertyTitle}
+              {enquiry.propertyTitle || "Property"}
             </h4>
 
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
@@ -190,7 +210,7 @@ function EnquiryCard({
               <span className="truncate">
                 {[enquiry.propertyLocation, enquiry.city]
                   .filter(Boolean)
-                  .join(", ")}
+                  .join(", ") || "Location not available"}
               </span>
             </p>
 
@@ -209,10 +229,12 @@ function EnquiryCard({
             <div className="mt-0.5 rounded-md bg-brand-soft p-2 text-brand">
               <CalendarDays size={15} />
             </div>
+
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                 Enquiry received
               </p>
+
               <p className="mt-0.5 text-sm font-bold text-ink">
                 {formatDate(enquiry.submittedAt)}
               </p>
@@ -227,10 +249,12 @@ function EnquiryCard({
                 <UserRound size={15} />
               )}
             </div>
+
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                 Tenant contact
               </p>
+
               <p className="mt-0.5 truncate text-sm font-bold text-ink">
                 {enquiry.tenantPhone || enquiry.tenantEmail || "Not provided"}
               </p>
@@ -244,6 +268,7 @@ function EnquiryCard({
             <MessageSquare size={14} className="text-brand" />
             Tenant's message
           </div>
+
           <p className="line-clamp-2 text-sm leading-relaxed text-muted">
             {enquiry.message || "No message provided."}
           </p>
@@ -289,6 +314,10 @@ function EnquiryCard({
   );
 }
 
+// ======================================================
+// ENQUIRY DETAILS MODAL
+// ======================================================
+
 interface EnquiryDetailsModalProps {
   enquiry: Enquiry | null;
   isUpdating: boolean;
@@ -326,11 +355,13 @@ function EnquiryDetailsModal({
             transition={{ duration: 0.2 }}
             className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
+            {/* Modal header */}
             <div className="flex items-start justify-between border-b border-border px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-brand">
                   Enquiry details
                 </p>
+
                 <h2
                   id="enquiry-modal-title"
                   className="mt-1 text-lg font-extrabold text-ink"
@@ -357,7 +388,7 @@ function EnquiryDetailsModal({
                   {enquiry.tenantAvatarUrl ? (
                     <img
                       src={enquiry.tenantAvatarUrl}
-                      alt={enquiry.tenantName}
+                      alt={enquiry.tenantName || "Tenant"}
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -367,11 +398,13 @@ function EnquiryDetailsModal({
 
                 <div className="min-w-0 flex-1">
                   <h3 className="font-extrabold text-ink">
-                    {enquiry.tenantName}
+                    {enquiry.tenantName || "Tenant"}
                   </h3>
+
                   <p className="break-all text-sm text-muted">
-                    {enquiry.tenantEmail}
+                    {enquiry.tenantEmail || "Email not provided"}
                   </p>
+
                   {enquiry.tenantPhone && (
                     <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
                       <Phone size={13} />
@@ -392,21 +425,22 @@ function EnquiryDetailsModal({
                 {enquiry.propertyImage && (
                   <img
                     src={enquiry.propertyImage}
-                    alt={enquiry.propertyTitle}
+                    alt={enquiry.propertyTitle || "Property"}
                     className="h-40 w-full object-cover"
                   />
                 )}
 
                 <div className="p-4">
                   <h3 className="font-extrabold text-ink">
-                    {enquiry.propertyTitle}
+                    {enquiry.propertyTitle || "Property"}
                   </h3>
 
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
                     <MapPin size={14} />
+
                     {[enquiry.propertyLocation, enquiry.city]
                       .filter(Boolean)
-                      .join(", ")}
+                      .join(", ") || "Location not available"}
                   </p>
 
                   <p className="mt-2 font-extrabold text-brand">
@@ -423,6 +457,7 @@ function EnquiryDetailsModal({
                 <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
                   Submitted on
                 </p>
+
                 <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-ink">
                   <Clock3 size={15} className="text-brand" />
                   {formatDateTime(enquiry.submittedAt)}
@@ -444,6 +479,7 @@ function EnquiryDetailsModal({
               </div>
             </div>
 
+            {/* Modal actions */}
             <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-canvas/50 px-5 py-4 sm:px-6">
               {enquiry.status === "pending" && (
                 <>
@@ -485,6 +521,10 @@ function EnquiryDetailsModal({
   );
 }
 
+// ======================================================
+// LANDLORD ENQUIRIES PAGE
+// ======================================================
+
 export default function LandlordEnquiriesPage() {
   const navigate = useNavigate();
 
@@ -501,11 +541,18 @@ export default function LandlordEnquiriesPage() {
   );
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Keep the modal synchronized with context updates.
+  // ====================================================
+  // SELECTED ENQUIRY
+  // ====================================================
+
   const selectedEnquiry = useMemo(
     () => enquiries.find((item) => item.id === selectedEnquiryId) ?? null,
     [enquiries, selectedEnquiryId],
   );
+
+  // ====================================================
+  // STATISTICS
+  // ====================================================
 
   const stats = useMemo(
     () => ({
@@ -516,6 +563,10 @@ export default function LandlordEnquiriesPage() {
     }),
     [enquiries],
   );
+
+  // ====================================================
+  // FILTERED ENQUIRIES
+  // ====================================================
 
   const filteredEnquiries = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -535,16 +586,24 @@ export default function LandlordEnquiriesPage() {
         return matchesStatus && matchesSearch;
       })
       .sort(
-        (a, b) =>
-          new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime(),
+        (a, b) => getTimestamp(b.submittedAt) - getTimestamp(a.submittedAt),
       );
   }, [enquiries, activeFilter, searchQuery]);
+
+  // ====================================================
+  // UPDATE ENQUIRY STATUS
+  // ====================================================
 
   const handleStatusChange = async (
     enquiryId: string,
     status: ActionStatus,
   ) => {
     if (updatingEnquiryId) return;
+
+    // Only pending enquiries can be accepted or rejected.
+    const targetEnquiry = enquiries.find((item) => item.id === enquiryId);
+
+    if (!targetEnquiry || targetEnquiry.status !== "pending") return;
 
     setUpdatingEnquiryId(enquiryId);
     setActionError(null);
@@ -561,6 +620,30 @@ export default function LandlordEnquiriesPage() {
       setUpdatingEnquiryId(null);
     }
   };
+
+  // ====================================================
+  // REFRESH ENQUIRIES
+  // ====================================================
+
+  const handleRefresh = async () => {
+    if (isLoading || updatingEnquiryId) return;
+
+    setActionError(null);
+
+    try {
+      await refreshEnquiries();
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to refresh enquiries. Please try again.",
+      );
+    }
+  };
+
+  // ====================================================
+  // STAT CARDS
+  // ====================================================
 
   const statCards = [
     {
@@ -589,6 +672,10 @@ export default function LandlordEnquiriesPage() {
     },
   ];
 
+  // ====================================================
+  // RENDER
+  // ====================================================
+
   return (
     <main className="min-h-screen bg-canvas">
       <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
@@ -616,7 +703,7 @@ export default function LandlordEnquiriesPage() {
                 Enquiry management
               </h1>
 
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+              <p className="mt-2 pt-2 max-w-xl text-sm leading-relaxed text-muted">
                 Review tenant enquiries, respond to interested renters, and keep
                 track of every property conversation.
               </p>
@@ -625,7 +712,7 @@ export default function LandlordEnquiriesPage() {
             <div className="flex items-center gap-2 rounded-lg border border-border bg-white px-3.5 py-2.5 shadow-soft">
               <MessageSquare size={17} className="text-brand" />
               <span className="text-sm font-bold text-ink">
-                {stats.pending}
+                {isLoading ? "—" : stats.pending}
               </span>
               <span className="text-xs text-muted">awaiting your response</span>
             </div>
@@ -644,12 +731,14 @@ export default function LandlordEnquiriesPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-muted">{stat.label}</p>
+
                 <span className={`rounded-lg p-2 ${stat.color}`}>
                   {stat.icon}
                 </span>
               </div>
+
               <p className="mt-3 text-2xl font-extrabold tracking-tight text-ink">
-                {stat.value}
+                {isLoading ? "—" : stat.value}
               </p>
             </motion.div>
           ))}
@@ -663,6 +752,7 @@ export default function LandlordEnquiriesPage() {
                 <h2 className="text-base font-extrabold text-ink">
                   Tenant enquiries
                 </h2>
+
                 <p className="mt-1 text-xs text-muted">
                   {filteredEnquiries.length}{" "}
                   {filteredEnquiries.length === 1 ? "enquiry" : "enquiries"}{" "}
@@ -676,11 +766,13 @@ export default function LandlordEnquiriesPage() {
                     size={17}
                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
                   />
+
                   <input
                     type="search"
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
                     placeholder="Search tenant or property..."
+                    aria-label="Search tenant enquiries"
                     className="h-10 w-full rounded-lg border border-border bg-white pl-9 pr-3 text-sm text-ink outline-none transition-all placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand/10"
                   />
                 </div>
@@ -688,8 +780,8 @@ export default function LandlordEnquiriesPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={isLoading}
-                  onClick={() => void refreshEnquiries()}
+                  disabled={isLoading || Boolean(updatingEnquiryId)}
+                  onClick={handleRefresh}
                   leftIcon={<RefreshCw size={14} />}
                 >
                   Refresh
@@ -713,6 +805,7 @@ export default function LandlordEnquiriesPage() {
                     key={option.value}
                     type="button"
                     onClick={() => setActiveFilter(option.value)}
+                    aria-pressed={isActive}
                     className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-all duration-150 ${
                       isActive
                         ? "border-brand bg-brand text-white shadow-sm"
@@ -720,6 +813,7 @@ export default function LandlordEnquiriesPage() {
                     }`}
                   >
                     {option.label}
+
                     <span
                       className={`rounded-md px-1.5 py-0.5 text-[10px] ${
                         isActive
@@ -727,7 +821,7 @@ export default function LandlordEnquiriesPage() {
                           : "bg-surface-muted text-muted"
                       }`}
                     >
-                      {count}
+                      {isLoading ? "—" : count}
                     </span>
                   </button>
                 );
@@ -743,6 +837,7 @@ export default function LandlordEnquiriesPage() {
                 className="mb-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <p className="text-sm text-red-700">{actionError}</p>
+
                 <button
                   type="button"
                   onClick={() => setActionError(null)}
@@ -756,9 +851,11 @@ export default function LandlordEnquiriesPage() {
             {isLoading ? (
               <div className="flex min-h-[280px] flex-col items-center justify-center text-center">
                 <RefreshCw size={28} className="animate-spin text-brand" />
+
                 <p className="mt-4 text-sm font-semibold text-ink">
                   Loading enquiries...
                 </p>
+
                 <p className="mt-1 text-xs text-muted">
                   Fetching your latest tenant enquiries.
                 </p>
@@ -781,7 +878,8 @@ export default function LandlordEnquiriesPage() {
                   variant="primary"
                   size="sm"
                   className="mt-4"
-                  onClick={() => void refreshEnquiries()}
+                  disabled={Boolean(updatingEnquiryId)}
+                  onClick={handleRefresh}
                   leftIcon={<RefreshCw size={14} />}
                 >
                   Try again
@@ -797,7 +895,7 @@ export default function LandlordEnquiriesPage() {
                     <EnquiryCard
                       key={enquiry.id}
                       enquiry={enquiry}
-                      isUpdating={updatingEnquiryId === enquiry.id}
+                      isUpdating={Boolean(updatingEnquiryId)}
                       onView={(item) => setSelectedEnquiryId(item.id)}
                       onStatusChange={handleStatusChange}
                     />
@@ -820,7 +918,7 @@ export default function LandlordEnquiriesPage() {
                     : "No enquiries yet"}
                 </h3>
 
-                <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
+                <p className="mt-2 pt-2 max-w-sm text-sm leading-relaxed text-muted">
                   {searchQuery || activeFilter !== "all"
                     ? "Try changing your search or selecting another status filter."
                     : "When tenants enquire about your published properties, their messages will appear here."}
@@ -857,11 +955,10 @@ export default function LandlordEnquiriesPage() {
         </Card>
       </div>
 
+      {/* Enquiry details modal */}
       <EnquiryDetailsModal
         enquiry={selectedEnquiry}
-        isUpdating={
-          selectedEnquiry ? updatingEnquiryId === selectedEnquiry.id : false
-        }
+        isUpdating={Boolean(updatingEnquiryId)}
         onClose={() => setSelectedEnquiryId(null)}
         onStatusChange={handleStatusChange}
       />

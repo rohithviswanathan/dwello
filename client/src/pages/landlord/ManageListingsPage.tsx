@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axios from "axios";
 import {
   Archive,
   ArrowLeft,
   Building2,
   CheckCircle2,
   ChevronDown,
-  Clock3,
   FileText,
   Plus,
   Search,
@@ -14,7 +14,7 @@ import {
   X,
   Pencil,
 } from "lucide-react";
-import { useListings, type ListingStatus } from "../../hooks/ListingsContext";
+import { useListings } from "../../hooks/ListingsContext";
 import Button from "../../components/ui/Button";
 
 type ManageableStatus = "available" | "draft" | "archived";
@@ -27,14 +27,28 @@ const formatRupee = (amount: number | string) =>
     maximumFractionDigits: 0,
   }).format(Number(amount) || 0);
 
+function getActionErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError<{ message?: string }>(error)) {
+    const serverMessage = error.response?.data?.message;
+
+    if (serverMessage) {
+      return serverMessage;
+    }
+
+    if (!error.response) {
+      return "Could not connect to the server. Check your connection and try again.";
+    }
+
+    return `The request could not be completed (HTTP ${error.response.status}). Please try again.`;
+  }
+
+  return error instanceof Error ? error.message : fallback;
+}
+
 const statusConfig: Record<
-  ListingStatus,
+  ManageableStatus,
   { label: string; className: string }
 > = {
-  new: {
-    label: "New",
-    className: "bg-info-light text-info",
-  },
   available: {
     label: "Available",
     className: "bg-success-light text-success",
@@ -42,10 +56,6 @@ const statusConfig: Record<
   draft: {
     label: "Draft",
     className: "bg-warning-light text-warning",
-  },
-  rented: {
-    label: "Rented",
-    className: "bg-surface-muted text-muted",
   },
   archived: {
     label: "Archived",
@@ -112,9 +122,10 @@ function ManageListingsPage() {
     } catch (error) {
       console.error("Failed to update listing status:", error);
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to update this property's status. Please try again.",
+        getActionErrorMessage(
+          error,
+          "Unable to update this property's status. Please try again.",
+        ),
       );
     } finally {
       setProcessingId(null);
@@ -135,9 +146,10 @@ function ManageListingsPage() {
     } catch (error) {
       console.error("Failed to delete listing:", error);
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Unable to delete this property. Please try again.",
+        getActionErrorMessage(
+          error,
+          "Unable to delete this property. Please try again.",
+        ),
       );
     } finally {
       setProcessingId(null);
@@ -475,7 +487,6 @@ function ManageListingsPage() {
                   {/* Listing actions */}
                   <div className="mt-auto border-t border-border bg-surface-muted/40 p-3">
                     <div className="grid grid-cols-2 gap-2">
-                      {/* Edit listing */}
                       <button
                         type="button"
                         disabled={Boolean(processingId)}
@@ -488,7 +499,6 @@ function ManageListingsPage() {
                         <span>Edit</span>
                       </button>
 
-                      {/* Draft actions */}
                       {status === "draft" && (
                         <button
                           type="button"
@@ -507,7 +517,6 @@ function ManageListingsPage() {
                         </button>
                       )}
 
-                      {/* Published actions */}
                       {status === "available" && (
                         <button
                           type="button"
@@ -526,7 +535,6 @@ function ManageListingsPage() {
                         </button>
                       )}
 
-                      {/* Archived actions */}
                       {status === "archived" && (
                         <button
                           type="button"
@@ -539,14 +547,13 @@ function ManageListingsPage() {
                           {isProcessing ? (
                             <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                           ) : (
-                            <Clock3 size={14} className="shrink-0" />
+                            <CheckCircle2 size={14} className="shrink-0" />
                           )}
-                          <span className="truncate">Restore to drafts</span>
+                          <span className="truncate">Restore to draft</span>
                         </button>
                       )}
                     </div>
 
-                    {/* Listing status information */}
                     <p className="mt-2 pt-2 text-[10px] leading-relaxed text-muted">
                       {status === "draft" &&
                         "This property is not visible to tenants."}
@@ -578,7 +585,7 @@ function ManageListingsPage() {
                 : "No properties yet"}
             </h2>
 
-            <p className="mx-auto mt-1.5 text-sm leading-relaxed text-muted">
+            <p className="mx-auto mt-1.5 pt-1 pb-2 text-sm leading-relaxed text-muted">
               {search || activeFilter !== "all"
                 ? "Try changing your search term or selecting a different status filter."
                 : "Your property listings will appear here once you add your first property."}
@@ -636,8 +643,12 @@ function ManageListingsPage() {
             </h2>
 
             <p className="mt-2 pt-2 text-sm leading-relaxed text-muted">
-              This listing will be permanently removed from your current Dwello
-              workspace. This action cannot be undone.
+              Are you sure you want to permanently delete{" "}
+              <span className="font-bold text-ink">
+                {myListings.find((item) => item.id === deleteTarget)?.title ??
+                  "this property"}
+              </span>
+              ? This action cannot be undone.
             </p>
 
             <div className="mt-6 flex justify-end gap-2">

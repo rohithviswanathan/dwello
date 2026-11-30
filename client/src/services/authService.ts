@@ -14,6 +14,10 @@ export interface AuthUser {
   createdAt?: string;
 }
 
+interface ApiAuthUser extends Omit<AuthUser, "role"> {
+  role: UserRole | Uppercase<UserRole>;
+}
+
 export interface LoginData {
   email: string;
   password: string;
@@ -31,7 +35,30 @@ interface AuthResponse {
   success: boolean;
   message?: string;
   accessToken?: string;
-  user?: AuthUser;
+  user?: ApiAuthUser;
+}
+
+// Prevent duplicate refresh requests, particularly under React StrictMode.
+let refreshPromise: Promise<string> | null = null;
+
+function normalizeUserRole(role: unknown): UserRole {
+  switch (role) {
+    case "tenant":
+    case "TENANT":
+      return "tenant";
+    case "landlord":
+    case "LANDLORD":
+      return "landlord";
+    default:
+      throw new Error("Invalid user role in authentication response.");
+  }
+}
+
+function normalizeAuthUser(user: ApiAuthUser): AuthUser {
+  return {
+    ...user,
+    role: normalizeUserRole(user.role),
+  };
 }
 
 export async function loginUser(data: LoginData): Promise<AuthUser> {
@@ -43,9 +70,10 @@ export async function loginUser(data: LoginData): Promise<AuthUser> {
     throw new Error("Invalid login response from server.");
   }
 
+  const authenticatedUser = normalizeAuthUser(user);
   setAccessToken(accessToken);
 
-  return user;
+  return authenticatedUser;
 }
 
 export async function registerUser(data: RegisterData): Promise<AuthUser> {
@@ -55,19 +83,30 @@ export async function registerUser(data: RegisterData): Promise<AuthUser> {
     throw new Error("Invalid registration response from server.");
   }
 
-  return response.data.user;
+  return normalizeAuthUser(response.data.user);
 }
 
-export async function refreshAccessToken(): Promise<string> {
-  const response = await api.post<AuthResponse>("/auth/refresh");
+export function refreshAccessToken(): Promise<string> {
+  if (!refreshPromise) {
+    refreshPromise = api
+      .post<AuthResponse>("/auth/refresh")
+      .then((response) => {
+        const accessToken = response.data.accessToken;
 
-  if (!response.data.accessToken) {
-    throw new Error("Unable to restore session.");
+        if (!accessToken) {
+          throw new Error("Unable to restore session.");
+        }
+
+        setAccessToken(accessToken);
+
+        return accessToken;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
   }
 
-  setAccessToken(response.data.accessToken);
-
-  return response.data.accessToken;
+  return refreshPromise;
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
@@ -77,7 +116,7 @@ export async function getCurrentUser(): Promise<AuthUser> {
     throw new Error("Unable to retrieve account.");
   }
 
-  return response.data.user;
+  return normalizeAuthUser(response.data.user);
 }
 
 export async function logoutUser(): Promise<void> {
@@ -99,7 +138,7 @@ export async function updateUserProfile(data: {
     throw new Error("Invalid profile response from server.");
   }
 
-  return response.data.user;
+  return normalizeAuthUser(response.data.user);
 }
 
 export async function changeUserPassword(data: {

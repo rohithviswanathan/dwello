@@ -11,7 +11,7 @@ interface PropertyGridProps {
   skeletonCount?: number;
   emptyTitle?: string;
   emptyDescription?: string;
-  onFavoriteToggle?: (propertyId: string) => void;
+  onFavoriteToggle?: (propertyId: string) => void | Promise<void>;
   isFavorite?: (propertyId: string) => boolean;
   className?: string;
 }

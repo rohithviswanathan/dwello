@@ -14,9 +14,9 @@ import {
 
 import Button from "../../components/ui/Button";
 import PropertyGrid from "../../components/property/PropertyGrid";
+import type { PropertyCardData } from "../../components/property/PropertyCard";
 import { useFavorites } from "../../hooks/FavouritesContext";
 import { useEnquiries, type EnquiryStatus } from "../../hooks/EnquiriesContext";
-import { useListings } from "../../hooks/ListingsContext";
 
 const STATUS_STYLES: Record<
   EnquiryStatus,
@@ -33,14 +33,6 @@ const STATUS_STYLES: Record<
   rejected: {
     label: "Rejected",
     className: "bg-danger-light text-danger",
-  },
-  closed: {
-    label: "Closed",
-    className: "bg-surface-muted text-muted",
-  },
-  cancelled: {
-    label: "Cancelled",
-    className: "bg-surface-muted text-muted",
   },
 };
 
@@ -60,30 +52,53 @@ function formatDate(date: string) {
   });
 }
 
-function formatRent(amount: number) {
-  return `₹${amount.toLocaleString("en-IN")}`;
+function formatRent(amount: number | string | null | undefined) {
+  const numericAmount = Number(amount);
+
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return "Rent unavailable";
+  }
+
+  return `₹${numericAmount.toLocaleString("en-IN")}`;
 }
 
 export default function TenantDashboardPage() {
-  const { favoriteIds, isFavorite, toggleFavorite } = useFavorites();
-  const { enquiries } = useEnquiries();
-  const { listings } = useListings();
+  const {
+    favoriteProperties,
+    isFavorite,
+    toggleFavorite,
+    isLoading: favoritesLoading,
+  } = useFavorites();
 
-  // Resolve saved properties from the shared listing context.
-  const savedProperties = useMemo(
+  const { enquiries, isLoading: enquiriesLoading } = useEnquiries();
+
+  const savedProperties = useMemo<PropertyCardData[]>(
     () =>
-      listings.filter(
-        (property) =>
-          favoriteIds.includes(property.id) &&
-          property.status !== "draft" &&
-          property.status !== "archived",
-      ),
-    [listings, favoriteIds],
+      favoriteProperties.map((property) => {
+        const primaryImage =
+          property.images.find((image) => image.isPrimary) ??
+          property.images[0];
+
+        return {
+          id: property.id,
+          title: property.title,
+          location: property.address,
+          city: property.city,
+          rent: Number(property.rent),
+          bedrooms: property.bedrooms,
+          bathrooms: property.bathrooms,
+          area: property.areaSqFt,
+          propertyType: property.propertyType,
+          furnishing: property.furnishing,
+          image: primaryImage?.url ?? "",
+          status: "available",
+        };
+      }),
+    [favoriteProperties],
   );
 
-  // Most recently saved properties first.
-  const recentSavedProperties = useMemo(
-    () => savedProperties.slice(-3).reverse(),
+  const displayedSavedProperties = useMemo(
+    () => savedProperties.slice(0, 3),
     [savedProperties],
   );
 
@@ -136,7 +151,7 @@ export default function TenantDashboardPage() {
             to="/saved"
             className="group rounded-xl border border-border bg-white p-4 shadow-soft transition duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-card"
           >
-            <div className="flex items-center justify-between mb-2">
+            <div className="mb-2 flex items-center justify-between">
               <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-light text-brand">
                 <Heart size={19} />
               </span>
@@ -158,7 +173,7 @@ export default function TenantDashboardPage() {
             to="/my-enquiries"
             className="group rounded-xl border border-border bg-white p-4 shadow-soft transition duration-200 hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-card"
           >
-            <div className="flex items-center justify-between mb-2">
+            <div className="mb-2 flex items-center justify-between">
               <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-info-light text-info">
                 <MessageSquare size={19} />
               </span>
@@ -180,7 +195,7 @@ export default function TenantDashboardPage() {
             to="/my-enquiries"
             className="group rounded-xl border border-border bg-white p-4 shadow-soft transition duration-200 hover:-translate-y-0.5 hover:border-warning/40 hover:shadow-card"
           >
-            <div className="flex items-center justify-between mb-2">
+            <div className="mb-2 flex items-center justify-between">
               <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning-light text-warning">
                 <Clock3 size={19} />
               </span>
@@ -199,18 +214,18 @@ export default function TenantDashboardPage() {
           </Link>
         </section>
 
-        {/* Recently saved properties */}
+        {/* Saved properties */}
         <section className="mb-9">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <Bookmark size={18} className="text-brand" />
 
-                <h2 className="text-lg font-bold text-ink">Recently saved</h2>
+                <h2 className="text-lg font-bold text-ink">Saved properties</h2>
               </div>
 
               <p className="mt-1 pt-1 text-sm text-muted">
-                Properties you've added to your collection.
+                A few homes from your collection.
               </p>
             </div>
 
@@ -224,9 +239,13 @@ export default function TenantDashboardPage() {
             )}
           </div>
 
-          {recentSavedProperties.length > 0 ? (
+          {favoritesLoading ? (
+            <div className="flex min-h-[180px] items-center justify-center rounded-xl border border-border bg-white">
+              <p className="text-sm text-muted">Loading saved properties...</p>
+            </div>
+          ) : displayedSavedProperties.length > 0 ? (
             <PropertyGrid
-              properties={recentSavedProperties}
+              properties={displayedSavedProperties}
               columns={3}
               loading={false}
               isFavorite={isFavorite}
@@ -238,7 +257,7 @@ export default function TenantDashboardPage() {
                 <Heart size={21} />
               </span>
 
-              <h3 className="mt-3 pt-3 font-semibold text-ink text-base">
+              <h3 className="mt-3 pt-3 text-base font-semibold text-ink">
                 No saved properties yet
               </h3>
 
@@ -280,7 +299,11 @@ export default function TenantDashboardPage() {
             )}
           </div>
 
-          {recentEnquiries.length > 0 ? (
+          {enquiriesLoading ? (
+            <div className="flex min-h-[180px] items-center justify-center rounded-xl border border-border bg-white">
+              <p className="text-sm text-muted">Loading enquiries...</p>
+            </div>
+          ) : recentEnquiries.length > 0 ? (
             <div className="overflow-hidden rounded-xl border border-border bg-white shadow-soft">
               {recentEnquiries.map((enquiry, index) => {
                 const status = STATUS_STYLES[enquiry.status];
@@ -348,11 +371,11 @@ export default function TenantDashboardPage() {
                 <MessageSquare size={21} />
               </span>
 
-              <h3 className="mt-3 font-semibold text-ink">
+              <h3 className="mt-3 pt-2 font-semibold text-ink">
                 No enquiries submitted
               </h3>
 
-              <p className="mt-1 text-sm text-muted">
+              <p className="mt-1 pt-1 text-sm text-muted">
                 Your property enquiry activity will appear here.
               </p>
 

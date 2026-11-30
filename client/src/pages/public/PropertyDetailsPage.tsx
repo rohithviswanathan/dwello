@@ -4,13 +4,12 @@ import {
   ArrowLeft,
   Bath,
   BedDouble,
-  Check,
   Heart,
   MapPin,
   Maximize,
   ShieldCheck,
-  UserRound,
   LockKeyhole,
+  Home,
 } from "lucide-react";
 import { motion } from "motion/react";
 
@@ -21,23 +20,6 @@ import { useFavorites } from "../../hooks/FavouritesContext";
 import { useEnquiries } from "../../hooks/EnquiriesContext";
 import { useListings } from "../../hooks/ListingsContext";
 import { useAuth } from "../../hooks/AuthContext";
-
-const AMENITIES = [
-  "24/7 Security",
-  "Power Backup",
-  "Parking",
-  "Lift",
-  "Water Supply",
-  "Gym",
-  "Swimming Pool",
-  "Balcony",
-];
-
-const GALLERY_IMAGES = [
-  "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1200",
-  "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=1200",
-  "https://images.unsplash.com/photo-1600607687644-c7171b42498f?w=1200",
-];
 
 export default function PropertyDetailsPage() {
   const { propertyId } = useParams();
@@ -83,11 +65,10 @@ export default function PropertyDetailsPage() {
         "/login",
         "Please sign in to save this property to your favorites.",
       );
-
       return;
     }
 
-    toggleFavorite(property.id);
+    void toggleFavorite(property.id);
   };
 
   const handleEnquirySubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -102,7 +83,8 @@ export default function PropertyDetailsPage() {
       return;
     }
 
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     const message = String(formData.get("message") ?? "").trim();
 
     if (!message) {
@@ -125,7 +107,7 @@ export default function PropertyDetailsPage() {
       });
 
       setEnquirySubmitted(true);
-      event.currentTarget.reset();
+      form.reset();
     } catch (error) {
       setEnquiryError(
         error instanceof Error
@@ -137,17 +119,11 @@ export default function PropertyDetailsPage() {
     }
   };
 
-  // Landlords should not access tenant-facing property details.
   if (isLandlord) {
     return <Navigate to="/landlord/dashboard" replace />;
   }
 
-  // Missing, draft and archived listings should not be visible to tenants.
-  if (
-    !property ||
-    property.status === "draft" ||
-    property.status === "archived"
-  ) {
+  if (!property || property.status !== "available") {
     return (
       <main className="flex min-h-[65vh] items-center justify-center bg-canvas px-5">
         <div className="max-w-md text-center">
@@ -175,6 +151,11 @@ export default function PropertyDetailsPage() {
       </main>
     );
   }
+
+  const saved = isFavorite(property.id);
+  const rent = Number(property.rent) || 0;
+  const deposit = Number(property.deposit) || 0;
+  const area = Number(property.area) || 0;
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -214,30 +195,25 @@ export default function PropertyDetailsPage() {
           <button
             type="button"
             onClick={handleFavoriteClick}
-            aria-pressed={isFavorite(property.id)}
+            aria-pressed={saved}
             aria-label={
-              isFavorite(property.id)
-                ? "Remove property from saved properties"
-                : "Save property"
+              saved ? "Remove property from saved properties" : "Save property"
             }
             className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition ${
-              isFavorite(property.id)
+              saved
                 ? "border-brand bg-brand-light text-brand"
                 : "border-border bg-white text-ink hover:border-brand hover:text-brand"
             }`}
           >
-            <Heart
-              size={17}
-              fill={isFavorite(property.id) ? "currentColor" : "none"}
-            />
-            {isFavorite(property.id) ? "Saved" : "Save property"}
+            <Heart size={17} fill={saved ? "currentColor" : "none"} />
+            {saved ? "Saved" : "Save property"}
           </button>
         </motion.div>
 
-        {/* Image gallery */}
+        {/* Actual property image */}
         <PropertyGallery
           title={property.title}
-          images={[property.image, ...GALLERY_IMAGES].filter(Boolean)}
+          images={property.image ? [property.image] : []}
         />
 
         {/* Main content */}
@@ -275,7 +251,7 @@ export default function PropertyDetailsPage() {
                   <Maximize className="shrink-0 text-brand" size={21} />
                   <div>
                     <p className="text-lg font-bold text-ink">
-                      {property.area}
+                      {area.toLocaleString("en-IN")}
                     </p>
                     <p className="text-xs text-muted">Sq. ft.</p>
                   </div>
@@ -293,51 +269,75 @@ export default function PropertyDetailsPage() {
               </div>
             </section>
 
-            {/* Description */}
+            {/* Property details */}
             <section className="rounded-xl border border-border bg-white p-5 shadow-soft">
-              <h2 className="pb-1 text-lg font-bold text-ink">
-                About this property
-              </h2>
+              <h2 className="text-lg font-bold text-ink">Property details</h2>
 
-              <p className="mt-6 text-sm leading-7 text-ink-secondary">
-                Discover this {property.bedrooms} bedroom{" "}
-                {property.propertyType.toLowerCase()} in {property.location},{" "}
-                {property.city}. This home offers approximately {property.area}{" "}
-                sq. ft. of living space and {property.furnishing.toLowerCase()}{" "}
-                interiors. It is a great option for tenants looking for a
-                comfortable home in a convenient neighbourhood.
-              </p>
-            </section>
+              <div className="mt-4 divide-y divide-border">
+                <div className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-muted">
+                    <Home size={16} />
+                    Property type
+                  </span>
+                  <span className="text-right font-semibold text-ink">
+                    {property.propertyType}
+                  </span>
+                </div>
 
-            {/* Amenities */}
-            <section className="rounded-xl border border-border bg-white p-5 shadow-soft">
-              <h2 className="text-lg font-bold text-ink">Amenities</h2>
+                <div className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-muted">
+                    <ShieldCheck size={16} />
+                    Furnishing
+                  </span>
+                  <span className="text-right font-semibold text-ink">
+                    {property.furnishing}
+                  </span>
+                </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">
-                {AMENITIES.map((amenity) => (
-                  <div
-                    key={amenity}
-                    className="flex items-center gap-2 text-sm text-ink-secondary"
-                  >
-                    <Check size={16} className="shrink-0 text-success" />
-                    {amenity}
-                  </div>
-                ))}
+                <div className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-muted">
+                    <BedDouble size={16} />
+                    Bedrooms
+                  </span>
+                  <span className="text-right font-semibold text-ink">
+                    {property.bedrooms}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-muted">
+                    <Bath size={16} />
+                    Bathrooms
+                  </span>
+                  <span className="text-right font-semibold text-ink">
+                    {property.bathrooms}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-3 text-sm">
+                  <span className="flex items-center gap-2 text-muted">
+                    <Maximize size={16} />
+                    Built-up area
+                  </span>
+                  <span className="text-right font-semibold text-ink">
+                    {area.toLocaleString("en-IN")} sq. ft.
+                  </span>
+                </div>
               </div>
             </section>
 
-            {/* Landlord information */}
+            {/* Location */}
             <section className="rounded-xl border border-border bg-white p-5 shadow-soft">
-              <h2 className="text-lg font-bold text-ink">Property listed by</h2>
+              <h2 className="text-lg font-bold text-ink">Location</h2>
 
-              <div className="mt-4 flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-light text-lg font-bold text-brand">
-                  L
+              <div className="mt-4 flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
+                  <MapPin size={19} />
                 </div>
 
                 <div>
-                  <p className="font-bold text-ink">Property owner</p>
-                  <p className="mt-1 text-xs text-muted">Landlord on Dwello</p>
+                  <p className="font-semibold text-ink">{property.location}</p>
+                  <p className="mt-1 text-sm text-muted">{property.city}</p>
                 </div>
               </div>
             </section>
@@ -349,7 +349,7 @@ export default function PropertyDetailsPage() {
               <p className="pb-1 text-sm text-muted">Monthly rent</p>
 
               <p className="mt-1 text-3xl font-extrabold text-ink">
-                {formatRent(property.rent)}
+                {formatRent(rent)}
                 <span className="ml-1 text-sm font-medium text-muted">
                   / month
                 </span>
@@ -357,23 +357,25 @@ export default function PropertyDetailsPage() {
 
               <div className="my-5 border-t border-border" />
 
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between gap-3 text-sm">
                 <span className="text-muted">Property type</span>
-                <span className="font-semibold text-ink">
+                <span className="text-right font-semibold text-ink">
                   {property.propertyType}
                 </span>
               </div>
 
-              <div className="mt-4 flex justify-between text-sm">
+              <div className="mt-4 flex justify-between gap-3 text-sm">
                 <span className="text-muted">Furnishing</span>
-                <span className="font-semibold text-ink">
+                <span className="text-right font-semibold text-ink">
                   {property.furnishing}
                 </span>
               </div>
 
-              <div className="mt-4 flex justify-between text-sm">
+              <div className="mt-4 flex justify-between gap-3 text-sm">
                 <span className="text-muted">Security deposit</span>
-                <span className="font-semibold text-ink">To be confirmed</span>
+                <span className="text-right font-semibold text-ink">
+                  {deposit > 0 ? formatRent(deposit) : "Not specified"}
+                </span>
               </div>
 
               <div className="my-5 border-t border-border" />
@@ -414,7 +416,6 @@ export default function PropertyDetailsPage() {
                   </button>
                 </div>
               ) : isTenant ? (
-                /* Tenant enquiry form */
                 <form onSubmit={handleEnquirySubmit} className="mt-4 space-y-3">
                   <div>
                     <label
@@ -470,6 +471,7 @@ export default function PropertyDetailsPage() {
                       disabled={isSubmitting}
                       className="w-full resize-y rounded-lg border border-border bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-surface-muted"
                     />
+
                     <p className="mt-1 text-right text-xs text-muted">
                       Maximum 2000 characters
                     </p>
@@ -494,7 +496,6 @@ export default function PropertyDetailsPage() {
                   </Button>
                 </form>
               ) : isGuest ? (
-                /* Guest registration prompt */
                 <div className="mt-4 rounded-xl border border-brand/15 bg-brand-soft p-4">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <LockKeyhole size={19} />
@@ -525,11 +526,10 @@ export default function PropertyDetailsPage() {
                     Already have an account? Sign in
                   </Button>
                 </div>
-              ) : isLandlord ? (
-                /* Landlord restriction */
+              ) : (
                 <div className="mt-4 rounded-xl border border-border bg-surface-muted p-4">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-muted">
-                    <UserRound size={19} />
+                    <LockKeyhole size={19} />
                   </div>
 
                   <p className="mt-3 pt-1.5 text-sm font-bold text-ink">
@@ -550,7 +550,7 @@ export default function PropertyDetailsPage() {
                     Go to landlord dashboard
                   </Button>
                 </div>
-              ) : null}
+              )}
 
               <p className="mt-3 pt-3 text-center text-xs text-muted">
                 No payment required to send an enquiry.

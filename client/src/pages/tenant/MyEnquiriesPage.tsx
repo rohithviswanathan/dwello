@@ -1,12 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import {
-  CalendarDays,
-  Clock3,
-  MapPin,
-  MessageSquare,
-  XCircle,
-} from "lucide-react";
+import { CalendarDays, Clock3, MapPin, MessageSquare } from "lucide-react";
 
 import Button from "../../components/ui/Button";
 import { useEnquiries, type EnquiryStatus } from "../../hooks/EnquiriesContext";
@@ -27,40 +21,36 @@ const STATUS_STYLES: Record<
     label: "Rejected",
     className: "bg-danger-light text-danger",
   },
-  closed: {
-    label: "Closed",
-    className: "bg-surface-muted text-muted",
-  },
-  cancelled: {
-    label: "Cancelled",
-    className: "bg-surface-muted text-muted",
-  },
 };
 
-function formatDate(date: string) {
-  if (!date) return "Not specified";
-
-  return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 function formatDateTime(date: string) {
-  return new Date(date).toLocaleDateString("en-IN", {
+  if (!date) return "Not available";
+
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Not available";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
   });
 }
 
-function formatRent(amount: number) {
-  return `₹${amount.toLocaleString("en-IN")}`;
+function formatRent(amount: number | string | null | undefined) {
+  const numericAmount = Number(amount);
+
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    return "Rent unavailable";
+  }
+
+  return `₹${numericAmount.toLocaleString("en-IN")}`;
 }
 
 export default function MyEnquiriesPage() {
-  const { enquiries, cancelEnquiry } = useEnquiries();
+  const { enquiries, isLoading, error, refreshEnquiries } = useEnquiries();
 
   const sortedEnquiries = useMemo(
     () =>
@@ -74,6 +64,8 @@ export default function MyEnquiriesPage() {
   const pendingCount = enquiries.filter(
     (enquiry) => enquiry.status === "pending",
   ).length;
+
+  const otherStatusCount = enquiries.length - pendingCount;
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -119,16 +111,50 @@ export default function MyEnquiriesPage() {
           <div className="col-span-2 rounded-xl border border-border bg-white p-4 shadow-soft sm:col-span-1">
             <p className="text-sm text-muted">Other statuses</p>
             <p className="mt-1 text-2xl font-bold text-ink">
-              {enquiries.length - pendingCount}
+              {otherStatusCount}
             </p>
           </div>
         </div>
 
+        {/* Loading */}
+        {isLoading && (
+          <div className="rounded-xl border border-border bg-white px-6 py-12 text-center shadow-soft">
+            <p className="text-sm text-muted">Loading your enquiries...</p>
+          </div>
+        )}
+
+        {/* Error */}
+        {!isLoading && error && (
+          <div className="rounded-xl border border-danger/20 bg-white p-5 shadow-soft">
+            <p className="text-sm font-medium text-danger">{error}</p>
+
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3"
+              onClick={() => void refreshEnquiries()}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
+
         {/* Enquiry list */}
-        {sortedEnquiries.length > 0 ? (
+        {!isLoading && !error && sortedEnquiries.length > 0 && (
           <div className="space-y-4">
             {sortedEnquiries.map((enquiry) => {
               const status = STATUS_STYLES[enquiry.status];
+              const property = enquiry.property;
+
+              const propertyTitle =
+                property?.title || "Property details unavailable";
+              const propertyLocation =
+                property?.address || "Location unavailable";
+              const city = property?.city || "";
+              const propertyImage =
+                property?.images?.find((image) => image.isPrimary)?.url ||
+                property?.images?.[0]?.url ||
+                "";
 
               return (
                 <article
@@ -141,11 +167,17 @@ export default function MyEnquiriesPage() {
                       to={`/properties/${enquiry.propertyId}`}
                       className="h-44 shrink-0 overflow-hidden rounded-lg bg-surface-muted sm:h-[150px] sm:w-[190px]"
                     >
-                      <img
-                        src={enquiry.propertyImage}
-                        alt={enquiry.propertyTitle}
-                        className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
-                      />
+                      {propertyImage ? (
+                        <img
+                          src={propertyImage}
+                          alt={propertyTitle}
+                          className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-muted">
+                          <MessageSquare size={28} />
+                        </div>
+                      )}
                     </Link>
 
                     {/* Property information */}
@@ -156,12 +188,13 @@ export default function MyEnquiriesPage() {
                             to={`/properties/${enquiry.propertyId}`}
                             className="font-semibold text-ink transition-colors hover:text-brand"
                           >
-                            {enquiry.propertyTitle}
+                            {propertyTitle}
                           </Link>
 
                           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
                             <MapPin size={14} className="shrink-0" />
-                            {enquiry.propertyLocation}, {enquiry.city}
+                            {propertyLocation}
+                            {city ? `, ${city}` : ""}
                           </p>
                         </div>
 
@@ -173,7 +206,7 @@ export default function MyEnquiriesPage() {
                       </div>
 
                       <p className="mt-3 text-lg font-extrabold text-ink">
-                        {formatRent(enquiry.rent)}
+                        {formatRent(property?.rent)}
                         <span className="ml-1 text-xs font-medium text-muted">
                           / month
                         </span>
@@ -182,33 +215,23 @@ export default function MyEnquiriesPage() {
                       <div className="mt-4 grid grid-cols-1 gap-3 text-xs text-muted sm:grid-cols-2">
                         <div className="flex items-center gap-2">
                           <CalendarDays size={15} className="shrink-0" />
-                          Move-in: {formatDate(enquiry.moveInDate)}
+                          Enquiry submitted:{" "}
+                          {formatDateTime(enquiry.submittedAt)}
                         </div>
 
                         <div className="flex items-center gap-2">
                           <Clock3 size={15} className="shrink-0" />
-                          Submitted: {formatDateTime(enquiry.submittedAt)}
+                          Last updated: {formatDateTime(enquiry.updatedAt)}
                         </div>
                       </div>
 
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-                        <p className="max-w-full truncate text-xs text-muted">
+                      <div className="mt-4 border-t border-border pt-3">
+                        <p className="text-xs leading-5 text-muted">
                           <span className="font-semibold text-ink-secondary">
                             Your message:
                           </span>{" "}
-                          {enquiry.message}
+                          {enquiry.message || "No message provided."}
                         </p>
-
-                        {enquiry.status === "pending" && (
-                          <Button
-                            variant="danger"
-                            size="sm"
-                            leftIcon={<XCircle size={14} />}
-                            onClick={() => cancelEnquiry(enquiry.id)}
-                          >
-                            Cancel enquiry
-                          </Button>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -216,7 +239,10 @@ export default function MyEnquiriesPage() {
               );
             })}
           </div>
-        ) : (
+        )}
+
+        {/* Empty state */}
+        {!isLoading && !error && sortedEnquiries.length === 0 && (
           <div className="flex min-h-[340px] flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-white px-6 py-12 text-center">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-brand-light text-brand">
               <MessageSquare size={26} />
@@ -226,7 +252,7 @@ export default function MyEnquiriesPage() {
               No enquiries yet
             </h2>
 
-            <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
+            <p className="mt-2 pt-2 max-w-sm text-sm leading-6 text-muted">
               When you enquire about a property, you can track its status and
               details here.
             </p>

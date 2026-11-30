@@ -35,7 +35,7 @@ function SearchBar({
   const searchValue = isControlled ? value : internalValue;
 
   const filteredSuggestions = suggestions.filter((suggestion) =>
-    suggestion.label.toLowerCase().includes(searchValue.toLowerCase()),
+    suggestion.label.toLowerCase().includes(searchValue.trim().toLowerCase()),
   );
 
   const showSuggestions =
@@ -61,9 +61,16 @@ function SearchBar({
   };
 
   const handleSuggestionSelect = (suggestion: SearchSuggestion) => {
+    if (loading) return;
+
     updateValue(suggestion.label);
     setFocused(false);
     onSearch(suggestion.label);
+  };
+
+  const handleClear = () => {
+    updateValue("");
+    setFocused(false);
   };
 
   return (
@@ -90,11 +97,12 @@ function SearchBar({
             value={searchValue}
             onChange={(event) => updateValue(event.target.value)}
             onFocus={() => setFocused(true)}
-            onBlur={() => {
-              window.setTimeout(() => setFocused(false), 150);
-            }}
+            onBlur={() => setFocused(false)}
             placeholder={placeholder}
             autoComplete="off"
+            aria-label="Search property location"
+            aria-expanded={showSuggestions}
+            aria-controls="dwello-location-suggestions"
             className="
               w-full min-w-0 border-0 bg-transparent p-0
               text-sm font-semibold text-ink outline-none
@@ -107,7 +115,7 @@ function SearchBar({
         {searchValue && (
           <button
             type="button"
-            onClick={() => updateValue("")}
+            onClick={handleClear}
             aria-label="Clear location"
             className="
               flex h-7 w-7 shrink-0 items-center justify-center
@@ -124,6 +132,7 @@ function SearchBar({
       <AnimatePresence>
         {showSuggestions && (
           <motion.div
+            id="dwello-location-suggestions"
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
@@ -142,11 +151,14 @@ function SearchBar({
               <button
                 key={suggestion.label}
                 type="button"
+                disabled={loading}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => handleSuggestionSelect(suggestion)}
                 className="
                   flex w-full items-center gap-3 rounded-lg
                   px-3 py-2.5 text-left transition-colors
                   hover:bg-brand-light
+                  disabled:cursor-not-allowed disabled:opacity-50
                 "
               >
                 <MapPin size={16} className="shrink-0 text-brand" />

@@ -37,6 +37,10 @@ import { EnquiriesProvider } from "./hooks/EnquiriesContext";
 import { ListingsProvider } from "./hooks/ListingsContext";
 import { AuthProvider, useAuth, type UserRole } from "./hooks/AuthContext";
 
+function getRoleHomePath(role: UserRole) {
+  return role === "landlord" ? "/landlord/enquiries" : "/";
+}
+
 function AuthLoadingScreen() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas">
@@ -53,6 +57,36 @@ function AuthLoadingScreen() {
       </div>
     </div>
   );
+}
+
+// Role-aware homepage.
+function HomeRoute() {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (user?.role === "landlord") {
+    return <Navigate to="/landlord/enquiries" replace />;
+  }
+
+  return <PropertiesPage />;
+}
+
+// Only guests and tenants can browse public properties.
+function PublicBrowsingRoute({ children }: { children: ReactNode }) {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (user?.role === "landlord") {
+    return <Navigate to="/landlord/enquiries" replace />;
+  }
+
+  return <>{children}</>;
 }
 
 function RequireRole({
@@ -74,12 +108,7 @@ function RequireRole({
   }
 
   if (user.role !== role) {
-    return (
-      <Navigate
-        to={user.role === "landlord" ? "/landlord/dashboard" : "/dashboard"}
-        replace
-      />
-    );
+    return <Navigate to={getRoleHomePath(user.role)} replace />;
   }
 
   return <>{children}</>;
@@ -108,12 +137,7 @@ function GuestOnlyRoute({ children }: { children: ReactNode }) {
   }
 
   if (user) {
-    return (
-      <Navigate
-        to={user.role === "landlord" ? "/landlord/dashboard" : "/dashboard"}
-        replace
-      />
-    );
+    return <Navigate to={getRoleHomePath(user.role)} replace />;
   }
 
   return <>{children}</>;
@@ -128,7 +152,6 @@ function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      {/* Authentication page header */}
       {isAuthPage ? (
         <header className="flex h-[68px] shrink-0 items-center border-b border-border bg-white px-5 sm:px-8">
           <Link
@@ -149,7 +172,6 @@ function AppLayout() {
         <Navbar />
       )}
 
-      {/* Animated route content */}
       <div className="flex-1">
         <motion.div
           key={pathname}
@@ -161,12 +183,26 @@ function AppLayout() {
           }}
         >
           <Routes>
-            {/* Public routes */}
-            <Route path="/" element={<PropertiesPage />} />
-            <Route path="/properties" element={<PropertiesPage />} />
+            {/* Role-aware homepage */}
+            <Route path="/" element={<HomeRoute />} />
+
+            {/* Public property browsing: Guest and Tenant */}
+            <Route
+              path="/properties"
+              element={
+                <PublicBrowsingRoute>
+                  <PropertiesPage />
+                </PublicBrowsingRoute>
+              }
+            />
+
             <Route
               path="/properties/:propertyId"
-              element={<PropertyDetailsPage />}
+              element={
+                <PublicBrowsingRoute>
+                  <PropertyDetailsPage />
+                </PublicBrowsingRoute>
+              }
             />
 
             {/* Tenant routes */}
@@ -197,7 +233,7 @@ function AppLayout() {
               }
             />
 
-            {/* Shared profile route — Tenant and Landlord */}
+            {/* Shared profile route */}
             <Route
               path="/profile"
               element={
@@ -275,7 +311,7 @@ function AppLayout() {
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             {/* Fallback */}
-            <Route path="*" element={<Navigate to="/properties" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </motion.div>
       </div>
