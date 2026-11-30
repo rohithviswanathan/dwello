@@ -1,0 +1,333 @@
+import api from "./api";
+
+// ======================================================
+// TYPES
+// ======================================================
+
+export type PropertyStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+
+export interface PropertyImage {
+  id: string;
+  url: string;
+  publicId: string | null;
+  isPrimary: boolean;
+  sortOrder: number;
+  propertyId: string;
+  createdAt: string;
+}
+
+export interface PropertyLandlord {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+  createdAt?: string;
+}
+
+export interface PropertyCounts {
+  enquiries: number;
+  favorites: number;
+}
+
+export interface Property {
+  id: string;
+  title: string;
+  description: string;
+  propertyType: string;
+  furnishing: string;
+  rent: number;
+  deposit: number;
+  bedrooms: number;
+  bathrooms: number;
+  areaSqFt: number;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  latitude: number | null;
+  longitude: number | null;
+  availableFrom: string;
+  status: PropertyStatus;
+  landlordId: string;
+  createdAt: string;
+  updatedAt: string;
+  images: PropertyImage[];
+  landlord?: PropertyLandlord;
+  _count?: PropertyCounts;
+}
+
+export interface CreatePropertyData {
+  title: string;
+  description: string;
+  propertyType: string;
+  furnishing: string;
+  rent: number;
+  deposit: number;
+  bedrooms: number;
+  bathrooms: number;
+  areaSqFt: number;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  latitude?: number;
+  longitude?: number;
+  availableFrom: string;
+}
+
+export type UpdatePropertyData = Partial<CreatePropertyData>;
+
+export interface PropertyFilters {
+  page?: number;
+  limit?: number;
+  keyword?: string;
+  city?: string;
+  propertyType?: string;
+  furnishing?: string;
+  bedrooms?: number;
+  bathrooms?: number;
+  minRent?: number;
+  maxRent?: number;
+  minArea?: number;
+  maxArea?: number;
+  availableBefore?: string;
+  sort?: "newest" | "rent_asc" | "rent_desc";
+}
+
+export interface PropertyPagination {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+}
+
+interface PropertyResponse {
+  success: boolean;
+  message?: string;
+  property: Property;
+}
+
+interface PropertiesResponse {
+  success: boolean;
+  count: number;
+  properties: Property[];
+}
+
+interface PublicPropertiesResponse extends PropertiesResponse {
+  pagination: PropertyPagination;
+}
+
+interface PropertyImagesResponse {
+  success: boolean;
+  count: number;
+  data: PropertyImage[];
+}
+
+interface PropertyImageResponse {
+  success: boolean;
+  message?: string;
+  data: PropertyImage;
+}
+
+interface UploadImagesResponse {
+  success: boolean;
+  message?: string;
+  data: PropertyImage[];
+}
+
+// ======================================================
+// PROPERTY CRUD
+// ======================================================
+
+export async function createProperty(
+  data: CreatePropertyData,
+): Promise<Property> {
+  const response = await api.post<PropertyResponse>("/properties", data);
+
+  if (!response.data.property) {
+    throw new Error("Invalid property creation response from server.");
+  }
+
+  return response.data.property;
+}
+
+export async function getMyProperties(): Promise<Property[]> {
+  const response = await api.get<PropertiesResponse>(
+    "/properties/my-properties",
+  );
+
+  if (!Array.isArray(response.data.properties)) {
+    throw new Error("Invalid landlord properties response from server.");
+  }
+
+  return response.data.properties;
+}
+
+export async function getPublicProperties(
+  filters: PropertyFilters = {},
+): Promise<{
+  properties: Property[];
+  pagination: PropertyPagination;
+}> {
+  const response = await api.get<PublicPropertiesResponse>("/properties", {
+    params: filters,
+  });
+
+  if (!Array.isArray(response.data.properties) || !response.data.pagination) {
+    throw new Error("Invalid public properties response from server.");
+  }
+
+  return {
+    properties: response.data.properties,
+    pagination: response.data.pagination,
+  };
+}
+
+export async function getPropertyById(id: string): Promise<Property> {
+  const response = await api.get<PropertyResponse>(`/properties/${id}`);
+
+  if (!response.data.property) {
+    throw new Error("Property not found.");
+  }
+
+  return response.data.property;
+}
+
+export async function updateProperty(
+  id: string,
+  data: UpdatePropertyData,
+): Promise<Property> {
+  const response = await api.put<PropertyResponse>(`/properties/${id}`, data);
+
+  if (!response.data.property) {
+    throw new Error("Invalid property update response from server.");
+  }
+
+  return response.data.property;
+}
+
+export async function deleteProperty(id: string): Promise<void> {
+  await api.delete(`/properties/${id}`);
+}
+
+// ======================================================
+// PROPERTY STATUS
+// ======================================================
+
+async function updatePropertyStatus(
+  id: string,
+  action: "publish" | "archive" | "unarchive",
+): Promise<Property> {
+  const response = await api.patch<PropertyResponse>(
+    `/properties/${id}/${action}`,
+  );
+
+  if (!response.data.property) {
+    throw new Error(`Unable to ${action} property.`);
+  }
+
+  return response.data.property;
+}
+
+export function publishProperty(id: string): Promise<Property> {
+  return updatePropertyStatus(id, "publish");
+}
+
+export function archiveProperty(id: string): Promise<Property> {
+  return updatePropertyStatus(id, "archive");
+}
+
+export function unarchiveProperty(id: string): Promise<Property> {
+  return updatePropertyStatus(id, "unarchive");
+}
+
+// ======================================================
+// PROPERTY IMAGES
+// ======================================================
+
+export async function getPropertyImages(
+  propertyId: string,
+): Promise<PropertyImage[]> {
+  const response = await api.get<PropertyImagesResponse>(
+    `/properties/${propertyId}/images`,
+  );
+
+  if (!Array.isArray(response.data.data)) {
+    throw new Error("Invalid property images response from server.");
+  }
+
+  return response.data.data;
+}
+
+export async function uploadPropertyImages(
+  propertyId: string,
+  files: File[],
+): Promise<PropertyImage[]> {
+  if (files.length === 0) {
+    return [];
+  }
+
+  const formData = new FormData();
+
+  files.forEach((file) => {
+    formData.append("images", file);
+  });
+
+  const response = await api.post<UploadImagesResponse>(
+    `/properties/${propertyId}/images`,
+    formData,
+    {
+      headers: {
+        "Content-Type": undefined,
+      },
+    },
+  );
+
+  if (!Array.isArray(response.data.data)) {
+    throw new Error("Invalid image upload response from server.");
+  }
+
+  return response.data.data;
+}
+
+export async function deletePropertyImage(
+  propertyId: string,
+  imageId: string,
+): Promise<void> {
+  await api.delete(`/properties/${propertyId}/images/${imageId}`);
+}
+
+export async function setPrimaryPropertyImage(
+  propertyId: string,
+  imageId: string,
+): Promise<PropertyImage> {
+  const response = await api.patch<PropertyImageResponse>(
+    `/properties/${propertyId}/images/${imageId}/primary`,
+  );
+
+  if (!response.data.data) {
+    throw new Error("Unable to update the primary property image.");
+  }
+
+  return response.data.data;
+}
+
+export async function reorderPropertyImages(
+  propertyId: string,
+  imageIds: string[],
+): Promise<PropertyImage[]> {
+  const response = await api.patch<{
+    success: boolean;
+    count: number;
+    data: PropertyImage[];
+  }>(`/properties/${propertyId}/images/reorder`, {
+    imageIds,
+  });
+
+  if (!Array.isArray(response.data.data)) {
+    throw new Error("Unable to reorder property images.");
+  }
+
+  return response.data.data;
+}
