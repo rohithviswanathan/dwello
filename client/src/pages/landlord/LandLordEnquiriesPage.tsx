@@ -17,6 +17,9 @@ import {
   Home,
   Filter,
   Inbox,
+  RefreshCw,
+  UserRound,
+  Phone,
 } from "lucide-react";
 
 import Button from "../../components/ui/Button";
@@ -29,14 +32,13 @@ import {
 } from "../../hooks/EnquiriesContext";
 
 type FilterStatus = "all" | EnquiryStatus;
+type ActionStatus = "accepted" | "rejected";
 
 const FILTER_OPTIONS: { label: string; value: FilterStatus }[] = [
   { label: "All enquiries", value: "all" },
   { label: "Pending", value: "pending" },
   { label: "Accepted", value: "accepted" },
   { label: "Rejected", value: "rejected" },
-  { label: "Closed", value: "closed" },
-  { label: "Cancelled", value: "cancelled" },
 ];
 
 const STATUS_CONFIG: Record<
@@ -55,14 +57,6 @@ const STATUS_CONFIG: Record<
     label: "Rejected",
     className: "bg-red-50 text-red-700 border-red-200",
   },
-  closed: {
-    label: "Closed",
-    className: "bg-gray-100 text-gray-600 border-gray-200",
-  },
-  cancelled: {
-    label: "Cancelled",
-    className: "bg-gray-100 text-gray-500 border-gray-200",
-  },
 };
 
 function formatCurrency(amount: number) {
@@ -70,7 +64,7 @@ function formatCurrency(amount: number) {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(Number(amount) || 0);
 }
 
 function formatDate(date: string) {
@@ -114,11 +108,17 @@ function getInitials(name: string) {
 
 interface EnquiryCardProps {
   enquiry: Enquiry;
+  isUpdating: boolean;
   onView: (enquiry: Enquiry) => void;
-  onStatusChange: (id: string, status: EnquiryStatus) => void;
+  onStatusChange: (id: string, status: ActionStatus) => void;
 }
 
-function EnquiryCard({ enquiry, onView, onStatusChange }: EnquiryCardProps) {
+function EnquiryCard({
+  enquiry,
+  isUpdating,
+  onView,
+  onStatusChange,
+}: EnquiryCardProps) {
   const status = STATUS_CONFIG[enquiry.status];
 
   return (
@@ -134,8 +134,16 @@ function EnquiryCard({ enquiry, onView, onStatusChange }: EnquiryCardProps) {
         {/* Tenant and status */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-light text-sm font-extrabold text-brand">
-              {getInitials(enquiry.tenantName || "Tenant")}
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-light text-sm font-extrabold text-brand">
+              {enquiry.tenantAvatarUrl ? (
+                <img
+                  src={enquiry.tenantAvatarUrl}
+                  alt={enquiry.tenantName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                getInitials(enquiry.tenantName || "Tenant")
+              )}
             </div>
 
             <div className="min-w-0">
@@ -180,7 +188,9 @@ function EnquiryCard({ enquiry, onView, onStatusChange }: EnquiryCardProps) {
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
               <MapPin size={13} className="shrink-0" />
               <span className="truncate">
-                {enquiry.propertyLocation}, {enquiry.city}
+                {[enquiry.propertyLocation, enquiry.city]
+                  .filter(Boolean)
+                  .join(", ")}
               </span>
             </p>
 
@@ -201,24 +211,28 @@ function EnquiryCard({ enquiry, onView, onStatusChange }: EnquiryCardProps) {
             </div>
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                Preferred move-in
-              </p>
-              <p className="mt-0.5 text-sm font-bold text-ink">
-                {formatDate(enquiry.moveInDate)}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 rounded-md bg-surface-muted p-2 text-muted">
-              <Clock3 size={15} />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                 Enquiry received
               </p>
               <p className="mt-0.5 text-sm font-bold text-ink">
                 {formatDate(enquiry.submittedAt)}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 items-start gap-2.5">
+            <div className="mt-0.5 rounded-md bg-surface-muted p-2 text-muted">
+              {enquiry.tenantPhone ? (
+                <Phone size={15} />
+              ) : (
+                <UserRound size={15} />
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Tenant contact
+              </p>
+              <p className="mt-0.5 truncate text-sm font-bold text-ink">
+                {enquiry.tenantPhone || enquiry.tenantEmail || "Not provided"}
               </p>
             </div>
           </div>
@@ -246,40 +260,29 @@ function EnquiryCard({ enquiry, onView, onStatusChange }: EnquiryCardProps) {
             View details
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {enquiry.status === "pending" && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onStatusChange(enquiry.id, "rejected")}
-                  leftIcon={<X size={14} />}
-                >
-                  Reject
-                </Button>
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => onStatusChange(enquiry.id, "accepted")}
-                  leftIcon={<Check size={14} />}
-                >
-                  Accept
-                </Button>
-              </>
-            )}
-
-            {(enquiry.status === "accepted" ||
-              enquiry.status === "rejected") && (
+          {enquiry.status === "pending" && (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
-                onClick={() => onStatusChange(enquiry.id, "closed")}
+                disabled={isUpdating}
+                onClick={() => onStatusChange(enquiry.id, "rejected")}
+                leftIcon={<X size={14} />}
               >
-                Close enquiry
+                Reject
               </Button>
-            )}
-          </div>
+
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={isUpdating}
+                onClick={() => onStatusChange(enquiry.id, "accepted")}
+                leftIcon={<Check size={14} />}
+              >
+                Accept
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     </motion.article>
@@ -288,13 +291,14 @@ function EnquiryCard({ enquiry, onView, onStatusChange }: EnquiryCardProps) {
 
 interface EnquiryDetailsModalProps {
   enquiry: Enquiry | null;
+  isUpdating: boolean;
   onClose: () => void;
-  onStatusChange: (id: string, status: EnquiryStatus) => void;
-  onOpenProperty: (propertyId: string) => void;
+  onStatusChange: (id: string, status: ActionStatus) => void;
 }
 
 function EnquiryDetailsModal({
   enquiry,
+  isUpdating,
   onClose,
   onStatusChange,
 }: EnquiryDetailsModalProps) {
@@ -307,7 +311,9 @@ function EnquiryDetailsModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) onClose();
+            if (event.target === event.currentTarget && !isUpdating) {
+              onClose();
+            }
           }}
         >
           <motion.div
@@ -336,17 +342,27 @@ function EnquiryDetailsModal({
               <button
                 type="button"
                 onClick={onClose}
+                disabled={isUpdating}
                 aria-label="Close details"
-                className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-muted hover:text-ink"
+                className="rounded-lg p-2 text-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <X size={19} />
               </button>
             </div>
 
             <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+              {/* Tenant */}
               <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand-light text-sm font-extrabold text-brand">
-                  {getInitials(enquiry.tenantName)}
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-light text-sm font-extrabold text-brand">
+                  {enquiry.tenantAvatarUrl ? (
+                    <img
+                      src={enquiry.tenantAvatarUrl}
+                      alt={enquiry.tenantName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    getInitials(enquiry.tenantName)
+                  )}
                 </div>
 
                 <div className="min-w-0 flex-1">
@@ -356,6 +372,12 @@ function EnquiryDetailsModal({
                   <p className="break-all text-sm text-muted">
                     {enquiry.tenantEmail}
                   </p>
+                  {enquiry.tenantPhone && (
+                    <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
+                      <Phone size={13} />
+                      {enquiry.tenantPhone}
+                    </p>
+                  )}
                 </div>
 
                 <span
@@ -365,6 +387,7 @@ function EnquiryDetailsModal({
                 </span>
               </div>
 
+              {/* Property */}
               <div className="overflow-hidden rounded-xl border border-border">
                 {enquiry.propertyImage && (
                   <img
@@ -379,12 +402,14 @@ function EnquiryDetailsModal({
                     {enquiry.propertyTitle}
                   </h3>
 
-                  <p className="mt-1 pt-1 flex items-center gap-1.5 text-sm text-muted">
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-muted">
                     <MapPin size={14} />
-                    {enquiry.propertyLocation}, {enquiry.city}
+                    {[enquiry.propertyLocation, enquiry.city]
+                      .filter(Boolean)
+                      .join(", ")}
                   </p>
 
-                  <p className="mt-2 pt-1 pl-0.5 font-extrabold text-brand">
+                  <p className="mt-2 font-extrabold text-brand">
                     {formatCurrency(enquiry.rent)}
                     <span className="ml-1 text-xs font-medium text-muted">
                       / month
@@ -393,35 +418,25 @@ function EnquiryDetailsModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-lg bg-canvas p-3.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
-                    Preferred move-in
-                  </p>
-                  <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-ink">
-                    <CalendarDays size={15} className="text-brand" />
-                    {formatDate(enquiry.moveInDate)}
-                  </p>
-                </div>
-
-                <div className="rounded-lg bg-canvas p-3.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
-                    Submitted on
-                  </p>
-                  <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-ink">
-                    <Clock3 size={15} className="text-brand" />
-                    {formatDateTime(enquiry.submittedAt)}
-                  </p>
-                </div>
+              {/* Submission date */}
+              <div className="rounded-lg bg-canvas p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                  Submitted on
+                </p>
+                <p className="mt-1.5 flex items-center gap-2 text-sm font-bold text-ink">
+                  <Clock3 size={15} className="text-brand" />
+                  {formatDateTime(enquiry.submittedAt)}
+                </p>
               </div>
 
+              {/* Message */}
               <div>
-                <h3 className="mb-2 pl-1 flex items-center gap-2 text-sm font-extrabold text-ink">
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-extrabold text-ink">
                   <MessageSquare size={16} className="text-brand" />
                   Message from tenant
                 </h3>
 
-                <div className="rounded-lg border border-border bg-canvas/60 p-4 mt-3">
+                <div className="mt-3 rounded-lg border border-border bg-canvas/60 p-4">
                   <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-secondary">
                     {enquiry.message || "No message provided."}
                   </p>
@@ -435,10 +450,8 @@ function EnquiryDetailsModal({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      onStatusChange(enquiry.id, "rejected");
-                      onClose();
-                    }}
+                    disabled={isUpdating}
+                    onClick={() => onStatusChange(enquiry.id, "rejected")}
                     leftIcon={<X size={14} />}
                   >
                     Reject
@@ -447,10 +460,8 @@ function EnquiryDetailsModal({
                   <Button
                     variant="primary"
                     size="sm"
-                    onClick={() => {
-                      onStatusChange(enquiry.id, "accepted");
-                      onClose();
-                    }}
+                    disabled={isUpdating}
+                    onClick={() => onStatusChange(enquiry.id, "accepted")}
                     leftIcon={<Check size={14} />}
                   >
                     Accept enquiry
@@ -458,21 +469,12 @@ function EnquiryDetailsModal({
                 </>
               )}
 
-              {(enquiry.status === "accepted" ||
-                enquiry.status === "rejected") && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    onStatusChange(enquiry.id, "closed");
-                    onClose();
-                  }}
-                >
-                  Close enquiry
-                </Button>
-              )}
-
-              <Button variant="ghost" size="sm" onClick={onClose}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isUpdating}
+                onClick={onClose}
+              >
                 Done
               </Button>
             </div>
@@ -486,11 +488,24 @@ function EnquiryDetailsModal({
 export default function LandlordEnquiriesPage() {
   const navigate = useNavigate();
 
-  const { enquiries, updateEnquiryStatus } = useEnquiries();
+  const { enquiries, isLoading, error, updateEnquiryStatus, refreshEnquiries } =
+    useEnquiries();
 
   const [activeFilter, setActiveFilter] = useState<FilterStatus>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedEnquiry, setSelectedEnquiry] = useState<Enquiry | null>(null);
+  const [selectedEnquiryId, setSelectedEnquiryId] = useState<string | null>(
+    null,
+  );
+  const [updatingEnquiryId, setUpdatingEnquiryId] = useState<string | null>(
+    null,
+  );
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Keep the modal synchronized with context updates.
+  const selectedEnquiry = useMemo(
+    () => enquiries.find((item) => item.id === selectedEnquiryId) ?? null,
+    [enquiries, selectedEnquiryId],
+  );
 
   const stats = useMemo(
     () => ({
@@ -498,7 +513,6 @@ export default function LandlordEnquiriesPage() {
       pending: enquiries.filter((item) => item.status === "pending").length,
       accepted: enquiries.filter((item) => item.status === "accepted").length,
       rejected: enquiries.filter((item) => item.status === "rejected").length,
-      closed: enquiries.filter((item) => item.status === "closed").length,
     }),
     [enquiries],
   );
@@ -513,10 +527,10 @@ export default function LandlordEnquiriesPage() {
 
         const matchesSearch =
           !query ||
-          enquiry.tenantName.toLowerCase().includes(query) ||
-          enquiry.tenantEmail.toLowerCase().includes(query) ||
-          enquiry.propertyTitle.toLowerCase().includes(query) ||
-          enquiry.city.toLowerCase().includes(query);
+          (enquiry.tenantName ?? "").toLowerCase().includes(query) ||
+          (enquiry.tenantEmail ?? "").toLowerCase().includes(query) ||
+          (enquiry.propertyTitle ?? "").toLowerCase().includes(query) ||
+          (enquiry.city ?? "").toLowerCase().includes(query);
 
         return matchesStatus && matchesSearch;
       })
@@ -526,12 +540,26 @@ export default function LandlordEnquiriesPage() {
       );
   }, [enquiries, activeFilter, searchQuery]);
 
-  const handleStatusChange = (enquiryId: string, status: EnquiryStatus) => {
-    updateEnquiryStatus(enquiryId, status);
+  const handleStatusChange = async (
+    enquiryId: string,
+    status: ActionStatus,
+  ) => {
+    if (updatingEnquiryId) return;
 
-    setSelectedEnquiry((current) =>
-      current?.id === enquiryId ? { ...current, status } : current,
-    );
+    setUpdatingEnquiryId(enquiryId);
+    setActionError(null);
+
+    try {
+      await updateEnquiryStatus(enquiryId, status);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update this enquiry. Please try again.",
+      );
+    } finally {
+      setUpdatingEnquiryId(null);
+    }
   };
 
   const statCards = [
@@ -642,18 +670,30 @@ export default function LandlordEnquiriesPage() {
                 </p>
               </div>
 
-              <div className="relative w-full lg:max-w-xs">
-                <Search
-                  size={17}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search tenant or property..."
-                  className="h-10 w-full rounded-lg border border-border bg-white pl-9 pr-3 text-sm text-ink outline-none transition-all placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand/10"
-                />
+              <div className="flex w-full items-center gap-2 lg:w-auto">
+                <div className="relative min-w-0 flex-1 lg:w-72">
+                  <Search
+                    size={17}
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                    placeholder="Search tenant or property..."
+                    className="h-10 w-full rounded-lg border border-border bg-white pl-9 pr-3 text-sm text-ink outline-none transition-all placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand/10"
+                  />
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoading}
+                  onClick={() => void refreshEnquiries()}
+                  leftIcon={<RefreshCw size={14} />}
+                >
+                  Refresh
+                </Button>
               </div>
             </div>
 
@@ -697,7 +737,57 @@ export default function LandlordEnquiriesPage() {
 
           {/* Enquiry list */}
           <div className="p-4 sm:p-5">
-            {filteredEnquiries.length > 0 ? (
+            {actionError && (
+              <div
+                role="alert"
+                className="mb-4 flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <p className="text-sm text-red-700">{actionError}</p>
+                <button
+                  type="button"
+                  onClick={() => setActionError(null)}
+                  className="self-start text-xs font-bold text-red-700 underline sm:self-auto"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {isLoading ? (
+              <div className="flex min-h-[280px] flex-col items-center justify-center text-center">
+                <RefreshCw size={28} className="animate-spin text-brand" />
+                <p className="mt-4 text-sm font-semibold text-ink">
+                  Loading enquiries...
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Fetching your latest tenant enquiries.
+                </p>
+              </div>
+            ) : error ? (
+              <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-red-200 bg-red-50/50 px-5 py-10 text-center">
+                <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-100 text-red-600">
+                  <XCircle size={25} />
+                </div>
+
+                <h3 className="text-base font-extrabold text-ink">
+                  Couldn't load enquiries
+                </h3>
+
+                <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
+                  {error}
+                </p>
+
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => void refreshEnquiries()}
+                  leftIcon={<RefreshCw size={14} />}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : filteredEnquiries.length > 0 ? (
               <motion.div
                 layout
                 className="grid grid-cols-1 gap-4 xl:grid-cols-2"
@@ -707,7 +797,8 @@ export default function LandlordEnquiriesPage() {
                     <EnquiryCard
                       key={enquiry.id}
                       enquiry={enquiry}
-                      onView={setSelectedEnquiry}
+                      isUpdating={updatingEnquiryId === enquiry.id}
+                      onView={(item) => setSelectedEnquiryId(item.id)}
                       onStatusChange={handleStatusChange}
                     />
                   ))}
@@ -768,12 +859,11 @@ export default function LandlordEnquiriesPage() {
 
       <EnquiryDetailsModal
         enquiry={selectedEnquiry}
-        onClose={() => setSelectedEnquiry(null)}
+        isUpdating={
+          selectedEnquiry ? updatingEnquiryId === selectedEnquiry.id : false
+        }
+        onClose={() => setSelectedEnquiryId(null)}
         onStatusChange={handleStatusChange}
-        onOpenProperty={(propertyId) => {
-          setSelectedEnquiry(null);
-          navigate(`/properties/${propertyId}`);
-        }}
       />
     </main>
   );

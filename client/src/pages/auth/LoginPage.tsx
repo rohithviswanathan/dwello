@@ -34,7 +34,7 @@ export default function LoginPage() {
       ? redirectState.from
       : redirectState?.from?.pathname;
 
-  // Clear the redirect state from the current history entry.
+  // Clear redirect state from the current history entry.
   // The message and destination remain available through component state.
   useEffect(() => {
     if (location.state) {
@@ -50,7 +50,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (isSubmitting) return;
@@ -59,19 +59,33 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      const authenticatedUser = login(email, password);
+      const authenticatedUser = await login({
+        email: email.trim(),
+        password,
+      });
 
       const defaultPath =
         authenticatedUser.role === "landlord"
           ? "/landlord/dashboard"
           : "/dashboard";
 
-      navigate(requestedPath || defaultPath, { replace: true });
-    } catch (err) {
+      navigate(requestedPath || defaultPath, {
+        replace: true,
+      });
+    } catch (err: unknown) {
+      const apiError = err as {
+        response?: {
+          data?: {
+            message?: string;
+          };
+        };
+        message?: string;
+      };
+
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to sign in. Please try again.",
+        apiError.response?.data?.message ||
+          apiError.message ||
+          "Unable to sign in. Please try again.",
       );
 
       setIsSubmitting(false);

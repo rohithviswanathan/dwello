@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -11,135 +11,397 @@ import {
   MapPin,
   Ruler,
   Save,
+  Upload,
+  X,
 } from "lucide-react";
+
 import { useListings } from "../../hooks/ListingsContext";
+import { uploadPropertyImages } from "../../services/propertyService";
+
+// ======================================================
+// CONSTANTS
+// ======================================================
 
 const DEFAULT_IMAGE =
   "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85";
 
-interface PropertyForm {
-  title: string;
-  location: string;
-  city: string;
-  rent: string;
-  bedrooms: string;
-  bathrooms: string;
-  area: string;
-  propertyType: string;
-  furnishing: string;
-  image: string;
-}
-
-const INITIAL_FORM: PropertyForm = {
-  title: "",
-  location: "",
-  city: "",
-  rent: "",
-  bedrooms: "2",
-  bathrooms: "1",
-  area: "",
-  propertyType: "Apartment",
-  furnishing: "Unfurnished",
-  image: "",
-};
-
-interface FormErrors {
-  title?: string;
-  location?: string;
-  city?: string;
-  rent?: string;
-  bedrooms?: string;
-  bathrooms?: string;
-  area?: string;
-  image?: string;
-}
+const MAX_IMAGES = 10;
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 const fieldClassName =
   "w-full rounded-xl border border-border bg-white px-3.5 py-3 text-sm font-medium text-ink outline-none transition placeholder:font-normal placeholder:text-subtle hover:border-border-strong focus:border-brand focus:ring-4 focus:ring-brand/10";
 
 const labelClassName = "mb-1.5 block text-sm font-bold text-ink-secondary";
 
+const today = new Date().toLocaleDateString("en-CA");
+
+// ======================================================
+// FORM TYPES
+// ======================================================
+
+interface PropertyForm {
+  title: string;
+  description: string;
+
+  location: string;
+  city: string;
+  state: string;
+  pincode: string;
+
+  rent: string;
+  deposit: string;
+
+  bedrooms: string;
+  bathrooms: string;
+  area: string;
+
+  propertyType: string;
+  furnishing: string;
+
+  availableFrom: string;
+}
+
+const INITIAL_FORM: PropertyForm = {
+  title: "",
+  description: "",
+
+  location: "",
+  city: "",
+  state: "",
+  pincode: "",
+
+  rent: "",
+  deposit: "",
+
+  bedrooms: "2",
+  bathrooms: "1",
+  area: "",
+
+  propertyType: "Apartment",
+  furnishing: "Unfurnished",
+
+  availableFrom: today,
+};
+
+interface FormErrors {
+  title?: string;
+  description?: string;
+
+  location?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+
+  rent?: string;
+  deposit?: string;
+
+  bedrooms?: string;
+  bathrooms?: string;
+  area?: string;
+
+  availableFrom?: string;
+  images?: string;
+}
+
+// ======================================================
+// COMPONENT
+// ======================================================
+
 function AddPropertyPage() {
   const navigate = useNavigate();
-  const { addListing } = useListings();
+
+  const { addListing, updateListing, updateListingStatus, refreshMyListings } =
+    useListings();
 
   const [form, setForm] = useState<PropertyForm>(INITIAL_FORM);
+
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submitError, setSubmitError] = useState("");
+
+  const [selectedImages, setSelectedImages] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Retain the created property ID if image upload or publishing fails.
+  // This prevents duplicate property creation on retry.
+  const [createdPropertyId, setCreatedPropertyId] = useState<string | null>(
+    null,
+  );
+
+  // Prevent successfully uploaded images from being uploaded again.
+  const [imagesUploaded, setImagesUploaded] = useState(false);
+
+  // ----------------------------------------------------
+  // IMAGE PREVIEWS
+  // ----------------------------------------------------
+
+  useEffect(() => {
+    const urls = selectedImages.map((file) => URL.createObjectURL(file));
+
+    setPreviewUrls(urls);
+
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [selectedImages]);
+
+  // ----------------------------------------------------
+  // FORM FIELD UPDATES
+  // ----------------------------------------------------
+
   const updateField = (field: keyof PropertyForm, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+    }));
 
     if (field in errors) {
-      setErrors((current) => ({ ...current, [field]: undefined }));
+      setErrors((current) => ({
+        ...current,
+        [field]: undefined,
+      }));
     }
+
+    setSubmitError("");
   };
+
+  // ----------------------------------------------------
+  // IMAGE SELECTION
+  // ----------------------------------------------------
+
+  const handleImageSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+
+    event.target.value = "";
+
+    if (imagesUploaded) {
+      return;
+    }
+
+    setErrors((current) => ({
+      ...current,
+      images: undefined,
+    }));
+
+    setSubmitError("");
+
+    if (files.length === 0) {
+      return;
+    }
+
+    const combinedFiles = [...selectedImages, ...files];
+
+    if (combinedFiles.length > MAX_IMAGES) {
+      setErrors((current) => ({
+        ...current,
+        images: `You can upload a maximum of ${MAX_IMAGES} images.`,
+      }));
+
+      return;
+    }
+
+    const invalidFile = files.find(
+      (file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type),
+    );
+
+    if (invalidFile) {
+      setErrors((current) => ({
+        ...current,
+        images: "Only JPEG, PNG and WebP images are allowed.",
+      }));
+
+      return;
+    }
+
+    const oversizedFile = files.find((file) => file.size > MAX_FILE_SIZE);
+
+    if (oversizedFile) {
+      setErrors((current) => ({
+        ...current,
+        images: "Each image must be smaller than 10 MB.",
+      }));
+
+      return;
+    }
+
+    setSelectedImages(combinedFiles);
+  };
+
+  const removeImage = (index: number) => {
+    if (imagesUploaded) {
+      return;
+    }
+
+    setSelectedImages((current) =>
+      current.filter((_, imageIndex) => imageIndex !== index),
+    );
+
+    setErrors((current) => ({
+      ...current,
+      images: undefined,
+    }));
+  };
+
+  // ----------------------------------------------------
+  // VALIDATION
+  // ----------------------------------------------------
 
   const validateForm = (): boolean => {
     const nextErrors: FormErrors = {};
 
-    if (!form.title.trim()) {
-      nextErrors.title = "Enter a property title.";
+    if (form.title.trim().length < 5) {
+      nextErrors.title = "Title must contain at least 5 characters.";
+    } else if (form.title.trim().length > 150) {
+      nextErrors.title = "Title cannot exceed 150 characters.";
     }
 
-    if (!form.location.trim()) {
-      nextErrors.location = "Enter the property locality or address.";
+    if (form.description.trim().length < 20) {
+      nextErrors.description =
+        "Description must contain at least 20 characters.";
+    } else if (form.description.trim().length > 5000) {
+      nextErrors.description = "Description cannot exceed 5000 characters.";
     }
 
-    if (!form.city.trim()) {
-      nextErrors.city = "Enter the city.";
+    if (form.location.trim().length < 5) {
+      nextErrors.location = "Enter an address with at least 5 characters.";
+    } else if (form.location.trim().length > 500) {
+      nextErrors.location = "Address cannot exceed 500 characters.";
     }
 
-    if (!form.rent || Number(form.rent) <= 0) {
+    if (!form.city.trim() || form.city.trim().length > 100) {
+      nextErrors.city = "Enter a valid city.";
+    }
+
+    if (!form.state.trim() || form.state.trim().length > 100) {
+      nextErrors.state = "Enter a valid state.";
+    }
+
+    if (form.pincode.trim().length < 4 || form.pincode.trim().length > 12) {
+      nextErrors.pincode = "Enter a valid pincode.";
+    }
+
+    if (
+      !form.rent ||
+      !Number.isFinite(Number(form.rent)) ||
+      Number(form.rent) <= 0
+    ) {
       nextErrors.rent = "Enter a valid monthly rent.";
     }
 
-    if (Number(form.bedrooms) < 0 || form.bedrooms === "") {
-      nextErrors.bedrooms = "Enter a valid bedroom count.";
+    if (
+      form.deposit === "" ||
+      !Number.isFinite(Number(form.deposit)) ||
+      Number(form.deposit) < 0
+    ) {
+      nextErrors.deposit = "Enter a valid security deposit.";
     }
 
-    if (Number(form.bathrooms) <= 0 || form.bathrooms === "") {
-      nextErrors.bathrooms = "Enter a valid bathroom count.";
+    const bedrooms = Number(form.bedrooms);
+    const bathrooms = Number(form.bathrooms);
+    const area = Number(form.area);
+
+    if (
+      form.bedrooms === "" ||
+      !Number.isInteger(bedrooms) ||
+      bedrooms < 0 ||
+      bedrooms > 50
+    ) {
+      nextErrors.bedrooms = "Enter a valid bedroom count (0–50).";
     }
 
-    if (!form.area || Number(form.area) <= 0) {
-      nextErrors.area = "Enter a valid property area.";
+    if (
+      form.bathrooms === "" ||
+      !Number.isInteger(bathrooms) ||
+      bathrooms < 0 ||
+      bathrooms > 50
+    ) {
+      nextErrors.bathrooms = "Enter a valid bathroom count (0–50).";
     }
 
-    if (form.image.trim()) {
-      try {
-        const parsedUrl = new URL(form.image.trim());
-        if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-          nextErrors.image = "Enter a valid image URL.";
-        }
-      } catch {
-        nextErrors.image = "Enter a valid image URL.";
-      }
+    if (form.area === "" || !Number.isInteger(area) || area <= 0) {
+      nextErrors.area = "Enter a valid area in square feet.";
+    }
+
+    if (!form.availableFrom || Number.isNaN(Date.parse(form.availableFrom))) {
+      nextErrors.availableFrom = "Select a valid availability date.";
     }
 
     setErrors(nextErrors);
+
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (status: "draft" | "available") => {
-    if (isSubmitting || !validateForm()) return;
+  // ----------------------------------------------------
+  // SUBMIT PROPERTY
+  // ----------------------------------------------------
+
+  const handleSubmit = async (status: "draft" | "available") => {
+    if (isSubmitting || !validateForm()) {
+      return;
+    }
 
     setIsSubmitting(true);
+    setSubmitError("");
 
     try {
-      addListing({
+      const propertyData = {
         title: form.title.trim(),
-        location: form.location.trim(),
-        city: form.city.trim(),
-        rent: Number(form.rent),
-        bedrooms: Number(form.bedrooms),
-        bathrooms: Number(form.bathrooms),
-        area: Number(form.area),
+        description: form.description.trim(),
+
         propertyType: form.propertyType,
         furnishing: form.furnishing,
-        image: form.image.trim() || DEFAULT_IMAGE,
-        status,
-      });
+
+        rent: Number(form.rent),
+        deposit: Number(form.deposit),
+
+        bedrooms: Number(form.bedrooms),
+        bathrooms: Number(form.bathrooms),
+        areaSqFt: Number(form.area),
+
+        address: form.location.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        pincode: form.pincode.trim(),
+
+        availableFrom: new Date(
+          `${form.availableFrom}T00:00:00.000Z`,
+        ).toISOString(),
+      };
+
+      // STEP 1: Create the property or update the existing draft.
+      let propertyId = createdPropertyId;
+
+      if (!propertyId) {
+        const createdProperty = await addListing(propertyData);
+
+        propertyId = createdProperty.id;
+
+        setCreatedPropertyId(propertyId);
+      } else {
+        await updateListing(propertyId, propertyData);
+      }
+
+      // STEP 2: Upload images after property creation.
+      if (!imagesUploaded && selectedImages.length > 0) {
+        await uploadPropertyImages(propertyId, selectedImages);
+        setImagesUploaded(true);
+      }
+
+      // STEP 3: Publish only after image uploads succeed.
+      if (status === "available") {
+        await updateListingStatus(propertyId, "available");
+      } else {
+        // Refresh landlord listings so uploaded images are included.
+        try {
+          await refreshMyListings();
+        } catch (refreshError) {
+          console.error(
+            "Property was saved, but listing refresh failed:",
+            refreshError,
+          );
+        }
+      }
 
       navigate("/landlord/listings", {
         state: {
@@ -150,12 +412,31 @@ function AddPropertyPage() {
         },
       });
     } catch (error) {
-      console.error("Unable to create property:", error);
+      console.error("Unable to save property:", error);
+
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong while saving your property. Please try again.",
+      );
+    } finally {
       setIsSubmitting(false);
     }
   };
 
-  const previewImage = form.image.trim() || DEFAULT_IMAGE;
+  // ----------------------------------------------------
+  // PREVIEW
+  // ----------------------------------------------------
+
+  const previewImage = previewUrls[0] || DEFAULT_IMAGE;
+
+  const formattedRent = form.rent
+    ? `₹${Number(form.rent).toLocaleString("en-IN")}`
+    : "₹—";
+
+  // ----------------------------------------------------
+  // RENDER
+  // ----------------------------------------------------
 
   return (
     <main className="min-h-screen bg-canvas pb-12">
@@ -176,9 +457,11 @@ function AddPropertyPage() {
               <Home size={15} />
               Landlord workspace
             </div>
+
             <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
               Add a property
             </h1>
+
             <p className="mt-2 max-w-xl text-sm leading-6 text-muted">
               Add the details of your rental property. You can save it privately
               as a draft or publish it for tenants to discover.
@@ -187,25 +470,29 @@ function AddPropertyPage() {
 
           <div className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-semibold text-muted">
             <span className="h-2 w-2 rounded-full bg-success" />
-            Changes are saved in this browser
+            Changes are saved to your account
           </div>
         </div>
 
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            handleSubmit("available");
+            void handleSubmit("available");
           }}
         >
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-            {/* Form sections */}
+            {/* ==================================================
+                MAIN FORM
+            ================================================== */}
+
             <div className="space-y-5">
-              {/* Basic information */}
+              {/* BASIC INFORMATION */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
                 <div className="mb-5 flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Home size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Basic information
@@ -221,6 +508,7 @@ function AddPropertyPage() {
                     <label className={labelClassName} htmlFor="property-title">
                       Property title <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="property-title"
                       className={fieldClassName}
@@ -229,8 +517,9 @@ function AddPropertyPage() {
                       onChange={(event) =>
                         updateField("title", event.target.value)
                       }
-                      maxLength={100}
+                      maxLength={150}
                     />
+
                     {errors.title && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.title}
@@ -238,11 +527,49 @@ function AddPropertyPage() {
                     )}
                   </div>
 
+                  <div>
+                    <label
+                      className={labelClassName}
+                      htmlFor="property-description"
+                    >
+                      Property description <span className="text-brand">*</span>
+                    </label>
+
+                    <textarea
+                      id="property-description"
+                      rows={5}
+                      maxLength={5000}
+                      className={fieldClassName}
+                      placeholder="Describe the property, its interiors, nearby facilities, amenities and what makes it a great place to live..."
+                      value={form.description}
+                      onChange={(event) =>
+                        updateField("description", event.target.value)
+                      }
+                    />
+
+                    <div className="mt-1.5 flex justify-between gap-3">
+                      {errors.description ? (
+                        <p className="text-xs font-semibold text-danger">
+                          {errors.description}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted">
+                          Minimum 20 characters.
+                        </p>
+                      )}
+
+                      <span className="shrink-0 text-xs text-muted">
+                        {form.description.length}/5000
+                      </span>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className={labelClassName} htmlFor="property-type">
                         Property type
                       </label>
+
                       <select
                         id="property-type"
                         className={fieldClassName}
@@ -264,6 +591,7 @@ function AddPropertyPage() {
                       <label className={labelClassName} htmlFor="furnishing">
                         Furnishing
                       </label>
+
                       <select
                         id="furnishing"
                         className={fieldClassName}
@@ -281,12 +609,13 @@ function AddPropertyPage() {
                 </div>
               </section>
 
-              {/* Location */}
+              {/* PROPERTY LOCATION */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
                 <div className="mb-5 flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <MapPin size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Property location
@@ -297,23 +626,27 @@ function AddPropertyPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-4">
                   <div>
                     <label
                       className={labelClassName}
                       htmlFor="property-location"
                     >
-                      Locality / Address <span className="text-brand">*</span>
+                      Locality / Full address{" "}
+                      <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="property-location"
                       className={fieldClassName}
-                      placeholder="e.g. Whitefield"
+                      placeholder="e.g. 12th Main Road, Whitefield"
                       value={form.location}
                       onChange={(event) =>
                         updateField("location", event.target.value)
                       }
+                      maxLength={500}
                     />
+
                     {errors.location && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.location}
@@ -321,34 +654,92 @@ function AddPropertyPage() {
                     )}
                   </div>
 
-                  <div>
-                    <label className={labelClassName} htmlFor="property-city">
-                      City <span className="text-brand">*</span>
-                    </label>
-                    <input
-                      id="property-city"
-                      className={fieldClassName}
-                      placeholder="e.g. Bengaluru"
-                      value={form.city}
-                      onChange={(event) =>
-                        updateField("city", event.target.value)
-                      }
-                    />
-                    {errors.city && (
-                      <p className="mt-1.5 text-xs font-semibold text-danger">
-                        {errors.city}
-                      </p>
-                    )}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className={labelClassName} htmlFor="property-city">
+                        City <span className="text-brand">*</span>
+                      </label>
+
+                      <input
+                        id="property-city"
+                        className={fieldClassName}
+                        placeholder="e.g. Bengaluru"
+                        value={form.city}
+                        onChange={(event) =>
+                          updateField("city", event.target.value)
+                        }
+                        maxLength={100}
+                      />
+
+                      {errors.city && (
+                        <p className="mt-1.5 text-xs font-semibold text-danger">
+                          {errors.city}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        className={labelClassName}
+                        htmlFor="property-state"
+                      >
+                        State <span className="text-brand">*</span>
+                      </label>
+
+                      <input
+                        id="property-state"
+                        className={fieldClassName}
+                        placeholder="e.g. Karnataka"
+                        value={form.state}
+                        onChange={(event) =>
+                          updateField("state", event.target.value)
+                        }
+                        maxLength={100}
+                      />
+
+                      {errors.state && (
+                        <p className="mt-1.5 text-xs font-semibold text-danger">
+                          {errors.state}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label
+                        className={labelClassName}
+                        htmlFor="property-pincode"
+                      >
+                        Pincode <span className="text-brand">*</span>
+                      </label>
+
+                      <input
+                        id="property-pincode"
+                        className={fieldClassName}
+                        placeholder="e.g. 560066"
+                        value={form.pincode}
+                        onChange={(event) =>
+                          updateField("pincode", event.target.value)
+                        }
+                        maxLength={12}
+                      />
+
+                      {errors.pincode && (
+                        <p className="mt-1.5 text-xs font-semibold text-danger">
+                          {errors.pincode}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               </section>
 
-              {/* Property details */}
+              {/* PROPERTY DETAILS */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
                 <div className="mb-5 flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Ruler size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
                       Property details
@@ -364,15 +755,18 @@ function AddPropertyPage() {
                     <label className={labelClassName} htmlFor="property-rent">
                       Monthly rent <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <IndianRupee
                         size={16}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="property-rent"
                         type="number"
                         min="1"
+                        step="any"
                         className={`${fieldClassName} pl-9`}
                         placeholder="25000"
                         value={form.rent}
@@ -381,6 +775,7 @@ function AddPropertyPage() {
                         }
                       />
                     </div>
+
                     {errors.rent && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.rent}
@@ -389,13 +784,50 @@ function AddPropertyPage() {
                   </div>
 
                   <div>
+                    <label
+                      className={labelClassName}
+                      htmlFor="property-deposit"
+                    >
+                      Security deposit <span className="text-brand">*</span>
+                    </label>
+
+                    <div className="relative">
+                      <IndianRupee
+                        size={16}
+                        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+                      />
+
+                      <input
+                        id="property-deposit"
+                        type="number"
+                        min="0"
+                        step="any"
+                        className={`${fieldClassName} pl-9`}
+                        placeholder="50000"
+                        value={form.deposit}
+                        onChange={(event) =>
+                          updateField("deposit", event.target.value)
+                        }
+                      />
+                    </div>
+
+                    {errors.deposit && (
+                      <p className="mt-1.5 text-xs font-semibold text-danger">
+                        {errors.deposit}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
                     <label className={labelClassName} htmlFor="property-area">
                       Area (sq. ft.) <span className="text-brand">*</span>
                     </label>
+
                     <input
                       id="property-area"
                       type="number"
                       min="1"
+                      step="1"
                       className={fieldClassName}
                       placeholder="1200"
                       value={form.area}
@@ -403,6 +835,7 @@ function AddPropertyPage() {
                         updateField("area", event.target.value)
                       }
                     />
+
                     {errors.area && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.area}
@@ -417,15 +850,19 @@ function AddPropertyPage() {
                     >
                       Bedrooms <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <BedDouble
                         size={17}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="property-bedrooms"
                         type="number"
                         min="0"
+                        max="50"
+                        step="1"
                         className={`${fieldClassName} pl-9`}
                         value={form.bedrooms}
                         onChange={(event) =>
@@ -433,6 +870,7 @@ function AddPropertyPage() {
                         }
                       />
                     </div>
+
                     {errors.bedrooms && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.bedrooms}
@@ -447,15 +885,19 @@ function AddPropertyPage() {
                     >
                       Bathrooms <span className="text-brand">*</span>
                     </label>
+
                     <div className="relative">
                       <Bath
                         size={17}
                         className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                       />
+
                       <input
                         id="property-bathrooms"
                         type="number"
-                        min="1"
+                        min="0"
+                        max="50"
+                        step="1"
                         className={`${fieldClassName} pl-9`}
                         value={form.bathrooms}
                         onChange={(event) =>
@@ -463,64 +905,158 @@ function AddPropertyPage() {
                         }
                       />
                     </div>
+
                     {errors.bathrooms && (
                       <p className="mt-1.5 text-xs font-semibold text-danger">
                         {errors.bathrooms}
                       </p>
                     )}
                   </div>
+
+                  <div>
+                    <label
+                      className={labelClassName}
+                      htmlFor="property-available-from"
+                    >
+                      Available from <span className="text-brand">*</span>
+                    </label>
+
+                    <input
+                      id="property-available-from"
+                      type="date"
+                      className={fieldClassName}
+                      value={form.availableFrom}
+                      onChange={(event) =>
+                        updateField("availableFrom", event.target.value)
+                      }
+                    />
+
+                    {errors.availableFrom && (
+                      <p className="mt-1.5 text-xs font-semibold text-danger">
+                        {errors.availableFrom}
+                      </p>
+                    )}
+                  </div>
                 </div>
               </section>
 
-              {/* Property image */}
+              {/* PROPERTY IMAGES */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
                 <div className="mb-5 flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <ImageIcon size={19} />
                   </div>
+
                   <div>
                     <h2 className="text-base font-extrabold text-ink">
-                      Property image
+                      Property images
                     </h2>
+
                     <p className="mt-1 text-xs text-muted">
-                      Add a publicly accessible image URL for your listing.
+                      Upload photos to showcase your property.
                     </p>
                   </div>
                 </div>
 
-                <label className={labelClassName} htmlFor="property-image">
-                  Image URL{" "}
-                  <span className="font-medium text-muted">(optional)</span>
+                <label
+                  htmlFor="property-images"
+                  className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-border-strong bg-surface-muted/50 px-5 py-8 text-center transition ${
+                    imagesUploaded
+                      ? "cursor-not-allowed opacity-60"
+                      : "hover:border-brand/50 hover:bg-brand-soft/40"
+                  }`}
+                >
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white text-brand shadow-sm">
+                    <Upload size={21} />
+                  </div>
+
+                  <p className="text-sm font-bold text-ink">
+                    {imagesUploaded
+                      ? "Images uploaded successfully"
+                      : "Click to upload property images"}
+                  </p>
+
+                  <p className="mt-1 text-xs text-muted">
+                    JPEG, PNG or WebP · Maximum 10 MB per image
+                  </p>
+
+                  <p className="mt-2 text-xs font-semibold text-brand">
+                    {selectedImages.length}/{MAX_IMAGES} images selected
+                  </p>
+
+                  <input
+                    id="property-images"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    disabled={isSubmitting || imagesUploaded}
+                    className="hidden"
+                    onChange={handleImageSelection}
+                  />
                 </label>
-                <input
-                  id="property-image"
-                  type="url"
-                  className={fieldClassName}
-                  placeholder="https://example.com/property-image.jpg"
-                  value={form.image}
-                  onChange={(event) => updateField("image", event.target.value)}
-                />
-                {errors.image && (
-                  <p className="mt-1.5 text-xs font-semibold text-danger">
-                    {errors.image}
+
+                {errors.images && (
+                  <p className="mt-2 text-xs font-semibold text-danger">
+                    {errors.images}
                   </p>
                 )}
-                <p className="mt-2 text-xs text-muted">
-                  If you leave this empty, Dwello will use a sample property
-                  image.
+
+                {selectedImages.length > 0 && (
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {selectedImages.map((file, index) => (
+                      <div
+                        key={`${file.name}-${index}`}
+                        className="group relative overflow-hidden rounded-xl border border-border bg-surface-muted"
+                      >
+                        <div className="aspect-[4/3]">
+                          <img
+                            src={previewUrls[index]}
+                            alt={file.name}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+
+                        {!imagesUploaded && (
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => removeImage(index)}
+                            aria-label={`Remove ${file.name}`}
+                            className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white opacity-100 transition hover:bg-danger sm:opacity-0 sm:group-hover:opacity-100"
+                          >
+                            <X size={14} />
+                          </button>
+                        )}
+
+                        <div className="truncate px-2 py-2 text-[11px] font-semibold text-ink-secondary">
+                          {file.name}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-3 text-xs leading-5 text-muted">
+                  You can upload up to 10 images. The first uploaded image will
+                  automatically become the primary listing image.
                 </p>
               </section>
             </div>
 
-            {/* Side preview and actions */}
+            {/* ==================================================
+                SIDEBAR
+            ================================================== */}
+
             <aside className="space-y-4 lg:sticky lg:top-6">
+              {/* LISTING PREVIEW */}
               <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-soft">
                 <div className="border-b border-border px-4 py-3.5">
                   <h2 className="text-sm font-extrabold text-ink">
                     Listing preview
                   </h2>
+
                   <p className="mt-1 text-xs text-muted">
-                    A quick look at your property image.
+                    A quick look at your property.
                   </p>
                 </div>
 
@@ -530,9 +1066,6 @@ function AddPropertyPage() {
                       src={previewImage}
                       alt="Property preview"
                       className="h-full w-full object-cover"
-                      onError={(event) => {
-                        event.currentTarget.src = DEFAULT_IMAGE;
-                      }}
                     />
                   </div>
 
@@ -540,28 +1073,33 @@ function AddPropertyPage() {
                     <p className="line-clamp-2 text-sm font-extrabold text-ink">
                       {form.title.trim() || "Your property title"}
                     </p>
+
                     <p className="mt-1 flex items-center gap-1 text-xs text-muted">
                       <MapPin size={13} />
+
                       {form.location || "Locality"}
                       {form.city ? `, ${form.city}` : ""}
                     </p>
+
                     <p className="mt-3 text-lg font-extrabold text-brand">
-                      {form.rent
-                        ? `₹${Number(form.rent).toLocaleString("en-IN")}`
-                        : "₹—"}
+                      {formattedRent}
+
                       <span className="ml-1 text-xs font-medium text-muted">
                         / month
                       </span>
                     </p>
+
                     <div className="mt-3 flex flex-wrap gap-3 border-t border-border pt-3 text-xs font-semibold text-muted">
                       <span className="flex items-center gap-1">
                         <BedDouble size={14} />
                         {form.bedrooms || "—"} Beds
                       </span>
+
                       <span className="flex items-center gap-1">
                         <Bath size={14} />
                         {form.bathrooms || "—"} Baths
                       </span>
+
                       <span className="flex items-center gap-1">
                         <Ruler size={14} />
                         {form.area || "—"} sq. ft.
@@ -571,16 +1109,19 @@ function AddPropertyPage() {
                 </div>
               </section>
 
+              {/* SUBMISSION ACTIONS */}
               <section className="rounded-2xl border border-border bg-white p-4 shadow-soft">
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2
                     size={17}
                     className="mt-0.5 shrink-0 text-success"
                   />
+
                   <div>
                     <p className="text-sm font-bold text-ink">
                       Ready when you are
                     </p>
+
                     <p className="mt-1 text-xs leading-5 text-muted">
                       Save privately as a draft, or publish now to make this
                       property visible to tenants.
@@ -588,15 +1129,36 @@ function AddPropertyPage() {
                   </div>
                 </div>
 
+                {createdPropertyId && (
+                  <div className="mt-3 rounded-lg border border-border bg-surface-muted px-3 py-2">
+                    <p className="text-xs font-semibold text-muted">
+                      Property created. You can safely retry the remaining steps
+                      without creating another listing.
+                    </p>
+                  </div>
+                )}
+
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-lg border border-danger/20 bg-danger/5 px-3 py-2.5"
+                  >
+                    <p className="text-xs font-semibold leading-5 text-danger">
+                      {submitError}
+                    </p>
+                  </div>
+                )}
+
                 <div className="mt-4 space-y-2.5">
                   <button
                     type="button"
                     disabled={isSubmitting}
-                    onClick={() => handleSubmit("draft")}
+                    onClick={() => void handleSubmit("draft")}
                     className="flex w-full items-center justify-center gap-2 rounded-xl border border-border-strong bg-white px-4 py-3 text-sm font-extrabold text-ink-secondary transition hover:border-brand/40 hover:bg-brand-soft hover:text-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border-strong disabled:hover:bg-white disabled:hover:text-ink-secondary"
                   >
                     <Save size={16} />
-                    Save as draft
+
+                    {isSubmitting ? "Saving..." : "Save as draft"}
                   </button>
 
                   <button
@@ -605,14 +1167,15 @@ function AddPropertyPage() {
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-brand"
                   >
                     <CheckCircle2 size={17} />
-                    {isSubmitting ? "Publishing..." : "Publish property"}
+
+                    {isSubmitting ? "Processing..." : "Publish property"}
                   </button>
                 </div>
               </section>
 
               <p className="px-1 text-center text-[11px] leading-5 text-muted">
-                You can edit or change the status of your listing later from
-                Manage Listings.
+                You can edit your property, manage images or change its status
+                later from Manage Listings.
               </p>
             </aside>
           </div>

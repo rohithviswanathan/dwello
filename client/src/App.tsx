@@ -35,17 +35,39 @@ import LandLordEnquiriesPage from "./pages/landlord/LandLordEnquiriesPage";
 import { FavoritesProvider } from "./hooks/FavouritesContext";
 import { EnquiriesProvider } from "./hooks/EnquiriesContext";
 import { ListingsProvider } from "./hooks/ListingsContext";
-import { AuthProvider, useAuth, type AuthRole } from "./hooks/AuthContext";
+import { AuthProvider, useAuth, type UserRole } from "./hooks/AuthContext";
+
+function AuthLoadingScreen() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-canvas">
+      <div className="flex flex-col items-center gap-4">
+        <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand text-white">
+          <House size={24} strokeWidth={2.4} />
+        </span>
+
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-brand/20 border-t-brand" />
+
+        <p className="text-sm font-medium text-muted">
+          Restoring your session...
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function RequireRole({
   role,
   children,
 }: {
-  role: AuthRole;
+  role: UserRole;
   children: ReactNode;
 }) {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const location = useLocation();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
 
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -64,8 +86,12 @@ function RequireRole({
 }
 
 function RequireAuthenticated({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const location = useLocation();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
 
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -75,7 +101,11 @@ function RequireAuthenticated({ children }: { children: ReactNode }) {
 }
 
 function GuestOnlyRoute({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
 
   if (user) {
     return (

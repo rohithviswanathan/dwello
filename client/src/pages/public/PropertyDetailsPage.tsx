@@ -9,7 +9,6 @@ import {
   MapPin,
   Maximize,
   ShieldCheck,
-  Home,
   UserRound,
   LockKeyhole,
 } from "lucide-react";
@@ -50,6 +49,8 @@ export default function PropertyDetailsPage() {
   const { user } = useAuth();
 
   const [enquirySubmitted, setEnquirySubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [enquiryError, setEnquiryError] = useState<string | null>(null);
 
   const property = getListingById(propertyId ?? "");
 
@@ -59,7 +60,8 @@ export default function PropertyDetailsPage() {
 
   const propertyPath = `/properties/${propertyId}`;
 
-  const formatRent = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+  const formatRent = (amount: number) =>
+    `₹${Number(amount).toLocaleString("en-IN")}`;
 
   const handleAuthenticationRedirect = (
     path: "/login" | "/register",
@@ -88,34 +90,51 @@ export default function PropertyDetailsPage() {
     toggleFavorite(property.id);
   };
 
-  const handleEnquirySubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleEnquirySubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    // Prevent guests and landlords from submitting tenant enquiries.
-    if (!isTenant) {
-      return;
-    }
+    if (isSubmitting || !isTenant || !property) return;
 
-    if (!property || !["available", "new"].includes(property.status)) {
+    if (property.status !== "available") {
+      setEnquiryError(
+        "This property is currently unavailable for new enquiries.",
+      );
       return;
     }
 
     const formData = new FormData(event.currentTarget);
+    const message = String(formData.get("message") ?? "").trim();
 
-    addEnquiry({
-      propertyId: property.id,
-      propertyTitle: property.title,
-      propertyLocation: property.location,
-      city: property.city,
-      propertyImage: property.image,
-      rent: property.rent,
-      tenantName: user.name,
-      tenantEmail: user.email,
-      moveInDate: String(formData.get("moveInDate") ?? ""),
-      message: String(formData.get("message") ?? "").trim(),
-    });
+    if (!message) {
+      setEnquiryError("Please enter a message before submitting.");
+      return;
+    }
 
-    setEnquirySubmitted(true);
+    if (message.length > 2000) {
+      setEnquiryError("Your message cannot exceed 2000 characters.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setEnquiryError(null);
+
+    try {
+      await addEnquiry({
+        propertyId: property.id,
+        message,
+      });
+
+      setEnquirySubmitted(true);
+      event.currentTarget.reset();
+    } catch (error) {
+      setEnquiryError(
+        error instanceof Error
+          ? error.message
+          : "Unable to send your enquiry. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Landlords should not access tenant-facing property details.
@@ -157,38 +176,6 @@ export default function PropertyDetailsPage() {
     );
   }
 
-  // Rented properties remain identifiable but cannot receive new enquiries.
-  if (property.status === "rented") {
-    return (
-      <main className="flex min-h-[65vh] items-center justify-center bg-canvas px-5">
-        <div className="max-w-md text-center">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-warning-light text-warning">
-            <Home size={28} />
-          </div>
-
-          <Badge variant="warning">Currently rented</Badge>
-
-          <h1 className="mt-4 font-display text-3xl font-semibold text-ink">
-            This property is no longer available
-          </h1>
-
-          <p className="mt-3 text-sm leading-6 text-muted">
-            "{property.title}" has already been rented. You can explore other
-            available properties on Dwello.
-          </p>
-
-          <Button
-            variant="primary"
-            className="mt-6"
-            onClick={() => navigate("/properties")}
-          >
-            Browse available properties
-          </Button>
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main className="min-h-screen bg-canvas">
       <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
@@ -212,10 +199,6 @@ export default function PropertyDetailsPage() {
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Badge variant="success">Available for rent</Badge>
-
-              {property.status === "new" && (
-                <Badge variant="brand">New listing</Badge>
-              )}
             </div>
 
             <h1 className="pb-1 text-2xl font-semibold text-ink sm:text-3xl">
@@ -228,35 +211,33 @@ export default function PropertyDetailsPage() {
             </p>
           </div>
 
-          {user?.role !== "landlord" && (
-            <button
-              type="button"
-              onClick={handleFavoriteClick}
-              aria-pressed={isFavorite(property.id)}
-              aria-label={
-                isFavorite(property.id)
-                  ? "Remove property from saved properties"
-                  : "Save property"
-              }
-              className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition ${
-                isFavorite(property.id)
-                  ? "border-brand bg-brand-light text-brand"
-                  : "border-border bg-white text-ink hover:border-brand hover:text-brand"
-              }`}
-            >
-              <Heart
-                size={17}
-                fill={isFavorite(property.id) ? "currentColor" : "none"}
-              />
-              {isFavorite(property.id) ? "Saved" : "Save property"}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleFavoriteClick}
+            aria-pressed={isFavorite(property.id)}
+            aria-label={
+              isFavorite(property.id)
+                ? "Remove property from saved properties"
+                : "Save property"
+            }
+            className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition ${
+              isFavorite(property.id)
+                ? "border-brand bg-brand-light text-brand"
+                : "border-border bg-white text-ink hover:border-brand hover:text-brand"
+            }`}
+          >
+            <Heart
+              size={17}
+              fill={isFavorite(property.id) ? "currentColor" : "none"}
+            />
+            {isFavorite(property.id) ? "Saved" : "Save property"}
+          </button>
         </motion.div>
 
         {/* Image gallery */}
         <PropertyGallery
           title={property.title}
-          images={[property.image, ...GALLERY_IMAGES]}
+          images={[property.image, ...GALLERY_IMAGES].filter(Boolean)}
         />
 
         {/* Main content */}
@@ -265,7 +246,7 @@ export default function PropertyDetailsPage() {
           <div className="min-w-0 space-y-6">
             {/* Key details */}
             <section className="rounded-xl border border-border bg-white p-5 shadow-soft">
-              <h2 className="text-lg font-bold text-ink pb-1">
+              <h2 className="pb-1 text-lg font-bold text-ink">
                 Property overview
               </h2>
 
@@ -314,7 +295,7 @@ export default function PropertyDetailsPage() {
 
             {/* Description */}
             <section className="rounded-xl border border-border bg-white p-5 shadow-soft">
-              <h2 className="text-lg font-bold text-ink pb-1">
+              <h2 className="pb-1 text-lg font-bold text-ink">
                 About this property
               </h2>
 
@@ -365,7 +346,7 @@ export default function PropertyDetailsPage() {
           {/* Rental information and enquiry */}
           <aside className="lg:sticky lg:top-24">
             <div className="rounded-xl border border-border bg-white p-5 shadow-card">
-              <p className="text-sm text-muted pb-1">Monthly rent</p>
+              <p className="pb-1 text-sm text-muted">Monthly rent</p>
 
               <p className="mt-1 text-3xl font-extrabold text-ink">
                 {formatRent(property.rent)}
@@ -397,7 +378,7 @@ export default function PropertyDetailsPage() {
 
               <div className="my-5 border-t border-border" />
 
-              <h2 className="text-base font-bold text-ink pb-1">
+              <h2 className="pb-1 text-base font-bold text-ink">
                 Interested in this property?
               </h2>
 
@@ -412,16 +393,21 @@ export default function PropertyDetailsPage() {
               {/* Successful enquiry */}
               {enquirySubmitted ? (
                 <div className="mt-4 rounded-lg border border-success/20 bg-success-light p-4">
-                  <p className="font-bold text-success">Enquiry submitted!</p>
+                  <p className="font-bold text-success">
+                    Enquiry submitted successfully!
+                  </p>
 
                   <p className="mt-1 text-sm text-ink-secondary">
-                    This is a frontend demo. Your enquiry isn't being sent to a
-                    landlord yet.
+                    Your enquiry has been sent to the property owner. You can
+                    track its status from your enquiries page.
                   </p>
 
                   <button
                     type="button"
-                    onClick={() => setEnquirySubmitted(false)}
+                    onClick={() => {
+                      setEnquirySubmitted(false);
+                      setEnquiryError(null);
+                    }}
                     className="mt-3 text-sm font-semibold text-success underline"
                   >
                     Send another enquiry
@@ -468,24 +454,6 @@ export default function PropertyDetailsPage() {
 
                   <div>
                     <label
-                      htmlFor="enquiry-date"
-                      className="mb-1.5 block text-sm font-semibold text-ink"
-                    >
-                      Preferred move-in date
-                    </label>
-
-                    <input
-                      id="enquiry-date"
-                      name="moveInDate"
-                      type="date"
-                      min={new Date().toISOString().split("T")[0]}
-                      required
-                      className="w-full rounded-lg border border-border bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
-                    />
-                  </div>
-
-                  <div>
-                    <label
                       htmlFor="enquiry-message"
                       className="mb-1.5 block text-sm font-semibold text-ink"
                     >
@@ -495,15 +463,34 @@ export default function PropertyDetailsPage() {
                     <textarea
                       id="enquiry-message"
                       name="message"
-                      rows={3}
+                      rows={4}
+                      maxLength={2000}
                       required
                       placeholder="Tell the landlord a little about your requirements..."
-                      className="w-full resize-y rounded-lg border border-border bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
+                      disabled={isSubmitting}
+                      className="w-full resize-y rounded-lg border border-border bg-white px-3 py-2.5 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-surface-muted"
                     />
+                    <p className="mt-1 text-right text-xs text-muted">
+                      Maximum 2000 characters
+                    </p>
                   </div>
 
-                  <Button type="submit" variant="primary" className="w-full">
-                    Send enquiry
+                  {enquiryError && (
+                    <div
+                      role="alert"
+                      className="rounded-lg border border-danger/20 bg-danger-light px-3 py-2.5 text-sm text-danger"
+                    >
+                      {enquiryError}
+                    </div>
+                  )}
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    className="w-full"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? "Sending enquiry..." : "Send enquiry"}
                   </Button>
                 </form>
               ) : isGuest ? (
@@ -513,11 +500,11 @@ export default function PropertyDetailsPage() {
                     <LockKeyhole size={19} />
                   </div>
 
-                  <h3 className="pl-0.5 mt-3 pt-3 text-base font-bold text-ink">
+                  <h3 className="mt-3 pt-3 pl-0.5 text-base font-bold text-ink">
                     Sign in to enquire
                   </h3>
 
-                  <p className="pl-0.5 mt-1 pt-1 text-xs leading-5 text-muted">
+                  <p className="mt-1 pt-1 pl-0.5 text-xs leading-5 text-muted">
                     Join Dwello to contact landlords, track your enquiries, and
                     manage your rental interests.
                   </p>

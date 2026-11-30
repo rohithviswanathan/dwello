@@ -8,6 +8,26 @@ import {
 } from "react";
 
 import type { PropertyCardData } from "../components/property/PropertyCard";
+import { useAuth } from "./AuthContext";
+
+import {
+  archiveProperty,
+  createProperty,
+  deleteProperty as deletePropertyRequest,
+  getMyProperties,
+  getPublicProperties,
+  publishProperty,
+  unarchiveProperty,
+  updateProperty as updatePropertyRequest,
+  type CreatePropertyData,
+  type Property,
+  type PropertyStatus,
+  type UpdatePropertyData,
+} from "../services/propertyService";
+
+// ======================================================
+// TYPES
+// ======================================================
 
 export type ListingStatus =
   | "new"
@@ -18,236 +38,381 @@ export type ListingStatus =
 
 export type Listing = Omit<PropertyCardData, "status"> & {
   status: ListingStatus;
+
+  description: string;
+  deposit: number;
+
+  state: string;
+  pincode: string;
+
+  latitude: number | null;
+  longitude: number | null;
+
+  availableFrom: string;
+
+  landlordId: string;
+
+  createdAt: string;
+  updatedAt: string;
+
+  images: Property["images"];
+  landlord?: Property["landlord"];
+  _count?: Property["_count"];
 };
 
-type NewListing = Omit<Listing, "id"> & {
-  id?: string;
-};
+type NewListing = CreatePropertyData;
 
 interface ListingsContextType {
   listings: Listing[];
-  addListing: (listing: NewListing) => Listing;
-  updateListing: (id: string, updates: Partial<Omit<Listing, "id">>) => void;
-  updateListingStatus: (id: string, status: ListingStatus) => void;
-  deleteListing: (id: string) => void;
+  myListings: Listing[];
+
+  isLoading: boolean;
+  error: string | null;
+
+  addListing: (listing: NewListing) => Promise<Listing>;
+
+  updateListing: (id: string, updates: UpdatePropertyData) => Promise<Listing>;
+
+  updateListingStatus: (id: string, status: ListingStatus) => Promise<Listing>;
+
+  deleteListing: (id: string) => Promise<void>;
+
   getListingById: (id: string) => Listing | undefined;
+
+  refreshListings: () => Promise<void>;
+  refreshMyListings: () => Promise<void>;
 }
 
-const STORAGE_KEY = "dwello_listings";
-
-export const INITIAL_LISTINGS: Listing[] = [
-  {
-    id: "property-1",
-    title: "Modern Apartment with Spacious Balcony",
-    location: "Indiranagar",
-    city: "Bengaluru",
-    rent: 28000,
-    bedrooms: 2,
-    bathrooms: 2,
-    area: 1150,
-    propertyType: "Apartment",
-    furnishing: "Fully furnished",
-    image: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=900",
-    status: "new",
-  },
-  {
-    id: "property-2",
-    title: "Premium Family Home in a Quiet Community",
-    location: "Whitefield",
-    city: "Bengaluru",
-    rent: 35000,
-    bedrooms: 3,
-    bathrooms: 2,
-    area: 1450,
-    propertyType: "Apartment",
-    furnishing: "Semi-furnished",
-    image: "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=900",
-    status: "available",
-  },
-  {
-    id: "property-3",
-    title: "Minimal Studio Apartment",
-    location: "Koramangala",
-    city: "Bengaluru",
-    rent: 16000,
-    bedrooms: 1,
-    bathrooms: 1,
-    area: 650,
-    propertyType: "Studio",
-    furnishing: "Fully furnished",
-    image: "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=900",
-    status: "available",
-  },
-  {
-    id: "property-4",
-    title: "Independent House with Private Garden",
-    location: "Sarjapur Road",
-    city: "Bengaluru",
-    rent: 42000,
-    bedrooms: 3,
-    bathrooms: 3,
-    area: 1850,
-    propertyType: "Independent House",
-    furnishing: "Unfurnished",
-    image: "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=900",
-    status: "available",
-  },
-  {
-    id: "property-5",
-    title: "Bright Apartment Close to City Centre",
-    location: "HSR Layout",
-    city: "Bengaluru",
-    rent: 24000,
-    bedrooms: 2,
-    bathrooms: 2,
-    area: 1050,
-    propertyType: "Apartment",
-    furnishing: "Semi-furnished",
-    image: "https://images.unsplash.com/photo-1600607687644-c7171b42498f?w=900",
-    status: "new",
-  },
-  {
-    id: "property-6",
-    title: "Elegant Villa with Contemporary Interiors",
-    location: "Electronic City",
-    city: "Bengaluru",
-    rent: 55000,
-    bedrooms: 4,
-    bathrooms: 3,
-    area: 2200,
-    propertyType: "Villa",
-    furnishing: "Fully furnished",
-    image: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=900",
-    status: "available",
-  },
-  {
-    id: "property-7",
-    title: "Comfortable Home for a Small Family",
-    location: "JP Nagar",
-    city: "Bengaluru",
-    rent: 22000,
-    bedrooms: 2,
-    bathrooms: 1,
-    area: 980,
-    propertyType: "Apartment",
-    furnishing: "Unfurnished",
-    image: "https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?w=900",
-    status: "available",
-  },
-  {
-    id: "property-8",
-    title: "Spacious 3 BHK with Modern Kitchen",
-    location: "Marathahalli",
-    city: "Bengaluru",
-    rent: 32000,
-    bedrooms: 3,
-    bathrooms: 2,
-    area: 1550,
-    propertyType: "Apartment",
-    furnishing: "Fully furnished",
-    image: "https://images.unsplash.com/photo-1600566753190-17f0baa2a6c3?w=900",
-    status: "available",
-  },
-];
+// ======================================================
+// CONTEXT
+// ======================================================
 
 const ListingsContext = createContext<ListingsContextType | undefined>(
   undefined,
 );
 
-function loadListings(): Listing[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+// ======================================================
+// PROPERTY MAPPER
+// ======================================================
 
-    if (stored) {
-      const parsed: unknown = JSON.parse(stored);
+function mapPropertyStatus(status: PropertyStatus): ListingStatus {
+  switch (status) {
+    case "DRAFT":
+      return "draft";
 
-      if (Array.isArray(parsed)) {
-        return parsed as Listing[];
-      }
-    }
-  } catch (error) {
-    console.error("Unable to load Dwello listings:", error);
+    case "PUBLISHED":
+      return "available";
+
+    case "ARCHIVED":
+      return "archived";
+
+    default:
+      return "draft";
   }
-
-  return INITIAL_LISTINGS;
 }
 
-function createListingId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
+function mapPropertyToListing(property: Property): Listing {
+  const primaryImage =
+    property.images?.find((image) => image.isPrimary) ?? property.images?.[0];
 
-  return `property-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  return {
+    id: property.id,
+
+    title: property.title,
+
+    location: property.address,
+    city: property.city,
+
+    rent: Number(property.rent),
+
+    bedrooms: property.bedrooms,
+    bathrooms: property.bathrooms,
+    area: property.areaSqFt,
+
+    propertyType: property.propertyType,
+    furnishing: property.furnishing,
+
+    image: primaryImage?.url ?? "",
+
+    status: mapPropertyStatus(property.status),
+
+    description: property.description,
+    deposit: Number(property.deposit),
+
+    state: property.state,
+    pincode: property.pincode,
+
+    latitude: property.latitude,
+    longitude: property.longitude,
+
+    availableFrom: property.availableFrom,
+
+    landlordId: property.landlordId,
+
+    createdAt: property.createdAt,
+    updatedAt: property.updatedAt,
+
+    images: property.images ?? [],
+
+    landlord: property.landlord,
+    _count: property._count,
+  };
 }
+
+// ======================================================
+// PROVIDER
+// ======================================================
 
 export function ListingsProvider({ children }: { children: ReactNode }) {
-  const [listings, setListings] = useState<Listing[]>(loadListings);
+  const { user, isLoading: isAuthLoading } = useAuth();
+
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [myListings, setMyListings] = useState<Listing[]>([]);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // ----------------------------------------------------
+  // FETCH PUBLIC PROPERTIES
+  // ----------------------------------------------------
+
+  const refreshListings = useCallback(async () => {
+    const firstPage = await getPublicProperties({
+      page: 1,
+      limit: 50,
+      sort: "newest",
+    });
+
+    let properties = [...firstPage.properties];
+
+    // Retrieve remaining pages if more than 50 properties exist.
+    for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
+      const result = await getPublicProperties({
+        page,
+        limit: 50,
+        sort: "newest",
+      });
+
+      properties = [...properties, ...result.properties];
+    }
+
+    setListings(properties.map(mapPropertyToListing));
+  }, []);
+
+  // ----------------------------------------------------
+  // FETCH LANDLORD PROPERTIES
+  // ----------------------------------------------------
+
+  const refreshMyListings = useCallback(async () => {
+    const properties = await getMyProperties();
+
+    setMyListings(properties.map(mapPropertyToListing));
+  }, []);
+
+  // ----------------------------------------------------
+  // INITIAL DATA FETCH
+  // ----------------------------------------------------
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(listings));
-    } catch (error) {
-      console.error("Unable to save Dwello listings:", error);
+    if (isAuthLoading) {
+      return;
     }
-  }, [listings]);
 
-  const addListing = useCallback((listing: NewListing): Listing => {
-    const newListing: Listing = {
-      ...listing,
-      id: listing.id || createListingId(),
+    let isMounted = true;
+
+    const loadListings = async () => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const requests: Promise<void>[] = [refreshListings()];
+
+        if (user?.role === "landlord") {
+          requests.push(refreshMyListings());
+        } else {
+          setMyListings([]);
+        }
+
+        await Promise.all(requests);
+      } catch (err) {
+        console.error("Unable to load properties:", err);
+
+        if (isMounted) {
+          setError(
+            err instanceof Error ? err.message : "Unable to load properties.",
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
     };
 
-    setListings((current) => [newListing, ...current]);
+    loadListings();
 
-    return newListing;
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthLoading, user?.id, user?.role, refreshListings, refreshMyListings]);
+
+  // ----------------------------------------------------
+  // CREATE PROPERTY
+  // ----------------------------------------------------
+
+  const addListing = useCallback(
+    async (listing: NewListing): Promise<Listing> => {
+      const property = await createProperty(listing);
+
+      const newListing = mapPropertyToListing(property);
+
+      setMyListings((current) => [
+        newListing,
+        ...current.filter((item) => item.id !== newListing.id),
+      ]);
+
+      return newListing;
+    },
+    [],
+  );
+
+  // ----------------------------------------------------
+  // UPDATE PROPERTY
+  // ----------------------------------------------------
 
   const updateListing = useCallback(
-    (id: string, updates: Partial<Omit<Listing, "id">>) => {
-      setListings((current) =>
-        current.map((listing) =>
-          listing.id === id ? { ...listing, ...updates, id } : listing,
-        ),
+    async (id: string, updates: UpdatePropertyData): Promise<Listing> => {
+      const property = await updatePropertyRequest(id, updates);
+
+      const updatedListing = mapPropertyToListing(property);
+
+      setMyListings((current) =>
+        current.map((item) => (item.id === id ? updatedListing : item)),
       );
+
+      setListings((current) =>
+        current.map((item) => (item.id === id ? updatedListing : item)),
+      );
+
+      return updatedListing;
     },
     [],
   );
+
+  // ----------------------------------------------------
+  // UPDATE PROPERTY STATUS
+  // ----------------------------------------------------
 
   const updateListingStatus = useCallback(
-    (id: string, status: ListingStatus) => {
-      setListings((current) =>
-        current.map((listing) =>
-          listing.id === id ? { ...listing, status } : listing,
-        ),
+    async (id: string, status: ListingStatus): Promise<Listing> => {
+      const existingListing = myListings.find((listing) => listing.id === id);
+
+      if (!existingListing) {
+        throw new Error("Property not found in your listings.");
+      }
+
+      let property: Property;
+
+      if (status === "available") {
+        property = await publishProperty(id);
+      } else if (status === "archived") {
+        property = await archiveProperty(id);
+      } else if (status === "draft") {
+        if (existingListing.status === "draft") {
+          return existingListing;
+        }
+
+        if (existingListing.status !== "archived") {
+          throw new Error(
+            "Only archived properties can be restored to drafts.",
+          );
+        }
+
+        property = await unarchiveProperty(id);
+      } else {
+        throw new Error(
+          "This property status is not supported by the backend.",
+        );
+      }
+
+      const updatedListing = mapPropertyToListing(property);
+
+      setMyListings((current) =>
+        current.map((item) => (item.id === id ? updatedListing : item)),
       );
+
+      if (updatedListing.status === "available") {
+        setListings((current) => [
+          updatedListing,
+          ...current.filter((item) => item.id !== id),
+        ]);
+      } else {
+        setListings((current) => current.filter((item) => item.id !== id));
+      }
+
+      return updatedListing;
     },
-    [],
+    [myListings],
   );
 
-  const deleteListing = useCallback((id: string) => {
-    setListings((current) => current.filter((listing) => listing.id !== id));
+  // ----------------------------------------------------
+  // DELETE PROPERTY
+  // ----------------------------------------------------
+
+  const deleteListing = useCallback(async (id: string): Promise<void> => {
+    await deletePropertyRequest(id);
+
+    setMyListings((current) => current.filter((item) => item.id !== id));
+
+    setListings((current) => current.filter((item) => item.id !== id));
   }, []);
 
+  // ----------------------------------------------------
+  // GET PROPERTY BY ID
+  // ----------------------------------------------------
+
   const getListingById = useCallback(
-    (id: string) => listings.find((listing) => listing.id === id),
-    [listings],
+    (id: string): Listing | undefined => {
+      return (
+        myListings.find((listing) => listing.id === id) ??
+        listings.find((listing) => listing.id === id)
+      );
+    },
+    [listings, myListings],
   );
+
+  // ----------------------------------------------------
+  // CONTEXT VALUE
+  // ----------------------------------------------------
 
   return (
     <ListingsContext.Provider
       value={{
         listings,
+        myListings,
+
+        isLoading,
+        error,
+
         addListing,
         updateListing,
         updateListingStatus,
         deleteListing,
+
         getListingById,
+
+        refreshListings,
+        refreshMyListings,
       }}
     >
       {children}
     </ListingsContext.Provider>
   );
 }
+
+// ======================================================
+// HOOK
+// ======================================================
 
 export function useListings() {
   const context = useContext(ListingsContext);

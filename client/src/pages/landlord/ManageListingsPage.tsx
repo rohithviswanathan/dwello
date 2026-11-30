@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Clock3,
   FileText,
-  Home,
   Plus,
   Search,
   Trash2,
@@ -18,14 +17,15 @@ import {
 import { useListings, type ListingStatus } from "../../hooks/ListingsContext";
 import Button from "../../components/ui/Button";
 
-type StatusFilter = "all" | ListingStatus;
+type ManageableStatus = "available" | "draft" | "archived";
+type StatusFilter = "all" | ManageableStatus;
 
-const formatRupee = (amount: number) =>
+const formatRupee = (amount: number | string) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(Number(amount) || 0);
 
 const statusConfig: Record<
   ListingStatus,
@@ -57,36 +57,36 @@ const filterOptions: { label: string; value: StatusFilter }[] = [
   { label: "All listings", value: "all" },
   { label: "Available", value: "available" },
   { label: "Drafts", value: "draft" },
-  { label: "Rented", value: "rented" },
   { label: "Archived", value: "archived" },
 ];
 
 function ManageListingsPage() {
   const navigate = useNavigate();
 
-  const { listings, updateListingStatus, deleteListing } = useListings();
+  const { myListings, isLoading, updateListingStatus, deleteListing } =
+    useListings();
 
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<StatusFilter>("all");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [processingId, setProcessingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState("");
 
   const listingCounts = useMemo(
     () => ({
-      total: listings.length,
-      available: listings.filter(
-        (item) => item.status === "available" || item.status === "new",
-      ).length,
-      drafts: listings.filter((item) => item.status === "draft").length,
-      rented: listings.filter((item) => item.status === "rented").length,
-      archived: listings.filter((item) => item.status === "archived").length,
+      total: myListings.length,
+      available: myListings.filter((item) => item.status === "available")
+        .length,
+      drafts: myListings.filter((item) => item.status === "draft").length,
+      archived: myListings.filter((item) => item.status === "archived").length,
     }),
-    [listings],
+    [myListings],
   );
 
   const filteredListings = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
-    return listings.filter((listing) => {
+    return myListings.filter((listing) => {
       const matchesSearch =
         !normalizedSearch ||
         listing.title.toLowerCase().includes(normalizedSearch) ||
@@ -99,17 +99,49 @@ function ManageListingsPage() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [listings, search, activeFilter]);
+  }, [myListings, search, activeFilter]);
 
-  const handleStatusChange = (id: string, status: ListingStatus) => {
-    updateListingStatus(id, status);
+  const handleStatusChange = async (id: string, status: ManageableStatus) => {
+    if (processingId) return;
+
+    setProcessingId(id);
+    setActionError("");
+
+    try {
+      await updateListingStatus(id, status);
+    } catch (error) {
+      console.error("Failed to update listing status:", error);
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to update this property's status. Please try again.",
+      );
+    } finally {
+      setProcessingId(null);
+    }
   };
 
-  const handleDelete = () => {
-    if (!deleteTarget) return;
+  const handleDelete = async () => {
+    if (!deleteTarget || processingId) return;
 
-    deleteListing(deleteTarget);
-    setDeleteTarget(null);
+    const id = deleteTarget;
+
+    setProcessingId(id);
+    setActionError("");
+
+    try {
+      await deleteListing(id);
+      setDeleteTarget(null);
+    } catch (error) {
+      console.error("Failed to delete listing:", error);
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to delete this property. Please try again.",
+      );
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   const summaryCards = [
@@ -132,10 +164,10 @@ function ManageListingsPage() {
       style: "bg-warning-light text-warning",
     },
     {
-      label: "Rented",
-      value: listingCounts.rented,
-      icon: Home,
-      style: "bg-info-light text-info",
+      label: "Archived",
+      value: listingCounts.archived,
+      icon: Archive,
+      style: "bg-surface-muted text-muted",
     },
   ];
 
@@ -209,6 +241,25 @@ function ManageListingsPage() {
             );
           })}
         </section>
+
+        {/* Action error */}
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-danger/20 bg-danger-light px-4 py-3 text-sm text-danger"
+          >
+            <p>{actionError}</p>
+
+            <button
+              type="button"
+              onClick={() => setActionError("")}
+              aria-label="Dismiss error"
+              className="shrink-0 rounded-md p-1 transition-colors hover:bg-danger/10"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
 
         {/* Search and filters */}
         <section className="mb-5 rounded-2xl border border-border bg-white p-4 shadow-soft">
@@ -285,35 +336,15 @@ function ManageListingsPage() {
                   >
                     {option.label}
 
-                    {option.value === "all" && (
-                      <span className="ml-1.5 opacity-75">
-                        {listingCounts.total}
-                      </span>
-                    )}
-
-                    {option.value === "available" && (
-                      <span className="ml-1.5 opacity-75">
-                        {listingCounts.available}
-                      </span>
-                    )}
-
-                    {option.value === "draft" && (
-                      <span className="ml-1.5 opacity-75">
-                        {listingCounts.drafts}
-                      </span>
-                    )}
-
-                    {option.value === "rented" && (
-                      <span className="ml-1.5 opacity-75">
-                        {listingCounts.rented}
-                      </span>
-                    )}
-
-                    {option.value === "archived" && (
-                      <span className="ml-1.5 opacity-75">
-                        {listingCounts.archived}
-                      </span>
-                    )}
+                    <span className="ml-1.5 opacity-75">
+                      {option.value === "all"
+                        ? listingCounts.total
+                        : option.value === "available"
+                          ? listingCounts.available
+                          : option.value === "draft"
+                            ? listingCounts.drafts
+                            : listingCounts.archived}
+                    </span>
                   </button>
                 );
               })}
@@ -324,17 +355,25 @@ function ManageListingsPage() {
               <span className="font-extrabold text-ink">
                 {filteredListings.length}
               </span>{" "}
-              of {listings.length} properties
+              of {myListings.length} properties
             </p>
           </div>
         </section>
 
         {/* Listings */}
-        {filteredListings.length > 0 ? (
+        {isLoading ? (
+          <section className="rounded-2xl border border-border bg-white px-5 py-14 text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-brand/20 border-t-brand" />
+            <p className="mt-4 text-sm font-medium text-muted">
+              Loading your properties...
+            </p>
+          </section>
+        ) : filteredListings.length > 0 ? (
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filteredListings.map((property) => {
-              const status = property.status;
+              const status = property.status ?? "draft";
               const statusInfo = statusConfig[status];
+              const isProcessing = processingId === property.id;
 
               return (
                 <article
@@ -343,11 +382,17 @@ function ManageListingsPage() {
                 >
                   {/* Property image */}
                   <div className="relative aspect-[16/10] overflow-hidden bg-surface-muted">
-                    <img
-                      src={property.image}
-                      alt={property.title}
-                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
+                    {property.image ? (
+                      <img
+                        src={property.image}
+                        alt={property.title}
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-muted">
+                        <Building2 size={36} />
+                      </div>
+                    )}
 
                     <span
                       className={`absolute left-3 top-3 rounded-full px-3 py-1.5 text-[10px] font-extrabold ${statusInfo.className}`}
@@ -381,11 +426,11 @@ function ManageListingsPage() {
                       <span>{property.bathrooms} Baths</span>
                       <span className="text-border-strong">|</span>
                       <span>
-                        {property.area.toLocaleString("en-IN")} sq.ft.
+                        {Number(property.area).toLocaleString("en-IN")} sq.ft.
                       </span>
                     </div>
 
-                    {/* Rent + Preview + Archive + Delete */}
+                    {/* Rent + Archive + Delete */}
                     <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
                       <div className="min-w-0">
                         <p className="text-lg font-extrabold text-brand">
@@ -398,15 +443,16 @@ function ManageListingsPage() {
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {status !== "archived" && (
+                        {status === "available" && (
                           <button
                             type="button"
+                            disabled={Boolean(processingId)}
                             onClick={() =>
                               handleStatusChange(property.id, "archived")
                             }
                             title="Archive listing"
                             aria-label={`Archive ${property.title}`}
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-white text-muted transition-all duration-200 hover:border-warning/40 hover:bg-warning-light hover:text-warning"
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-white text-muted transition-all duration-200 hover:border-warning/40 hover:bg-warning-light hover:text-warning disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-white disabled:hover:text-muted"
                           >
                             <Archive size={15} />
                           </button>
@@ -414,10 +460,11 @@ function ManageListingsPage() {
 
                         <button
                           type="button"
+                          disabled={Boolean(processingId)}
                           onClick={() => setDeleteTarget(property.id)}
                           title="Delete listing"
                           aria-label={`Delete ${property.title}`}
-                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-white text-muted transition-all duration-200 hover:border-danger/40 hover:bg-danger-light hover:text-danger"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-white text-muted transition-all duration-200 hover:border-danger/40 hover:bg-danger-light hover:text-danger disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-white disabled:hover:text-muted"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -427,20 +474,15 @@ function ManageListingsPage() {
 
                   {/* Listing actions */}
                   <div className="mt-auto border-t border-border bg-surface-muted/40 p-3">
-                    <div
-                      className={`grid grid-cols-2 gap-2 ${
-                        status === "available" || status === "new"
-                          ? "sm:grid-cols-3"
-                          : "grid-cols-2"
-                      }`}
-                    >
+                    <div className="grid grid-cols-2 gap-2">
                       {/* Edit listing */}
                       <button
                         type="button"
+                        disabled={Boolean(processingId)}
                         onClick={() =>
                           navigate(`/landlord/listings/${property.id}/edit`)
                         }
-                        className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 py-2 text-xs font-bold text-ink-secondary transition-all hover:border-brand/40 hover:bg-brand-light hover:text-brand"
+                        className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 py-2 text-xs font-bold text-ink-secondary transition-all hover:border-brand/40 hover:bg-brand-light hover:text-brand disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Pencil size={14} className="shrink-0" />
                         <span>Edit</span>
@@ -450,54 +492,37 @@ function ManageListingsPage() {
                       {status === "draft" && (
                         <button
                           type="button"
+                          disabled={Boolean(processingId)}
                           onClick={() =>
                             handleStatusChange(property.id, "available")
                           }
-                          className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg bg-brand px-2 py-2 text-xs font-bold text-white transition-all hover:bg-brand-dark"
+                          className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg bg-brand px-2 py-2 text-xs font-bold text-white transition-all hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <CheckCircle2 size={14} className="shrink-0" />
+                          {isProcessing ? (
+                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                          ) : (
+                            <CheckCircle2 size={14} className="shrink-0" />
+                          )}
                           <span>Publish</span>
                         </button>
                       )}
 
                       {/* Published actions */}
-                      {(status === "available" || status === "new") && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleStatusChange(property.id, "draft")
-                            }
-                            className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 py-2 text-xs font-bold text-ink-secondary transition-all hover:border-warning/40 hover:bg-warning-light hover:text-warning"
-                          >
-                            <FileText size={14} className="shrink-0" />
-                            <span>Unpublish</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleStatusChange(property.id, "rented")
-                            }
-                            className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 py-2 text-xs font-bold text-ink-secondary transition-all hover:border-success/40 hover:bg-success-light hover:text-success"
-                          >
-                            <Home size={14} className="shrink-0" />
-                            <span className="truncate">Mark rented</span>
-                          </button>
-                        </>
-                      )}
-
-                      {/* Rented actions */}
-                      {status === "rented" && (
+                      {status === "available" && (
                         <button
                           type="button"
+                          disabled={Boolean(processingId)}
                           onClick={() =>
-                            handleStatusChange(property.id, "available")
+                            handleStatusChange(property.id, "archived")
                           }
-                          className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg bg-success px-2 py-2 text-xs font-bold text-white transition-all hover:bg-success/90"
+                          className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-2 py-2 text-xs font-bold text-ink-secondary transition-all hover:border-warning/40 hover:bg-warning-light hover:text-warning disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <CheckCircle2 size={14} className="shrink-0" />
-                          <span className="truncate">Mark available</span>
+                          {isProcessing ? (
+                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-warning/30 border-t-warning" />
+                          ) : (
+                            <Archive size={14} className="shrink-0" />
+                          )}
+                          <span>Archive</span>
                         </button>
                       )}
 
@@ -505,12 +530,17 @@ function ManageListingsPage() {
                       {status === "archived" && (
                         <button
                           type="button"
+                          disabled={Boolean(processingId)}
                           onClick={() =>
                             handleStatusChange(property.id, "draft")
                           }
-                          className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg bg-brand px-2 py-2 text-xs font-bold text-white transition-all hover:bg-brand-dark"
+                          className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg bg-brand px-2 py-2 text-xs font-bold text-white transition-all hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <Clock3 size={14} className="shrink-0" />
+                          {isProcessing ? (
+                            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                          ) : (
+                            <Clock3 size={14} className="shrink-0" />
+                          )}
                           <span className="truncate">Restore to drafts</span>
                         </button>
                       )}
@@ -521,11 +551,8 @@ function ManageListingsPage() {
                       {status === "draft" &&
                         "This property is not visible to tenants."}
 
-                      {(status === "available" || status === "new") &&
+                      {status === "available" &&
                         "This property is visible to tenants."}
-
-                      {status === "rented" &&
-                        "This property is currently marked as rented."}
 
                       {status === "archived" &&
                         "This property is archived and hidden from tenants."}
@@ -557,7 +584,7 @@ function ManageListingsPage() {
                 : "Your property listings will appear here once you add your first property."}
             </p>
 
-            {(search || activeFilter !== "all") && (
+            {search || activeFilter !== "all" ? (
               <button
                 type="button"
                 onClick={() => {
@@ -568,6 +595,14 @@ function ManageListingsPage() {
               >
                 Clear filters
               </button>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => navigate("/landlord/listings/new")}
+                leftIcon={<Plus size={16} />}
+              >
+                Add your first property
+              </Button>
             )}
           </section>
         )}
@@ -578,7 +613,7 @@ function ManageListingsPage() {
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
+            if (event.target === event.currentTarget && !processingId) {
               setDeleteTarget(null);
             }
           }}
@@ -608,17 +643,22 @@ function ManageListingsPage() {
             <div className="mt-6 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={Boolean(processingId)}
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-ink-secondary transition-colors hover:bg-surface-muted"
+                className="rounded-xl border border-border px-4 py-2.5 text-sm font-bold text-ink-secondary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Cancel
               </button>
 
               <button
                 type="button"
+                disabled={Boolean(processingId)}
                 onClick={handleDelete}
-                className="rounded-xl bg-danger px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-danger/90"
+                className="inline-flex items-center gap-2 rounded-xl bg-danger px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-danger/90 disabled:cursor-not-allowed disabled:opacity-60"
               >
+                {processingId === deleteTarget && (
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                )}
                 Delete property
               </button>
             </div>

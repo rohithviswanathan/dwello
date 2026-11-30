@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ArrowUpRight,
   Building2,
   CalendarDays,
   CheckCircle2,
@@ -21,12 +20,16 @@ import {
 import { useListings, type ListingStatus } from "../../hooks/ListingsContext";
 import { useEnquiries } from "../../hooks/EnquiriesContext";
 
+// ======================================================
+// HELPERS
+// ======================================================
+
 const formatRupee = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
-  }).format(amount);
+  }).format(Number(amount) || 0);
 
 const formatDate = (date: string) => {
   const parsedDate = new Date(date);
@@ -40,12 +43,14 @@ const formatDate = (date: string) => {
   });
 };
 
+// ======================================================
+// STATUS STYLES
+// ======================================================
+
 const statusStyles: Record<string, string> = {
   pending: "bg-warning-light text-warning",
   accepted: "bg-success-light text-success",
   rejected: "bg-danger-light text-danger",
-  closed: "bg-surface-muted text-muted",
-  cancelled: "bg-surface-muted text-muted",
 };
 
 const listingStatusStyles: Record<ListingStatus, string> = {
@@ -56,38 +61,48 @@ const listingStatusStyles: Record<ListingStatus, string> = {
   archived: "bg-surface-muted text-muted",
 };
 
+// ======================================================
+// COMPONENT
+// ======================================================
+
 function LandLordDashboardPage() {
   const navigate = useNavigate();
 
-  const { listings } = useListings();
+  const { myListings, isLoading: isListingsLoading } = useListings();
+
   const { enquiries } = useEnquiries();
 
-  // Listing statistics are calculated from the shared ListingsContext.
-  const listingStats = useMemo(() => {
-    const total = listings.length;
+  // ====================================================
+  // LISTING STATISTICS
+  // ====================================================
 
-    const published = listings.filter(
-      (property) =>
-        property.status === "available" || property.status === "new",
+  const listingStats = useMemo(() => {
+    const total = myListings.length;
+
+    const published = myListings.filter(
+      (property) => property.status === "available",
     ).length;
 
-    const drafts = listings.filter(
+    const drafts = myListings.filter(
       (property) => property.status === "draft",
     ).length;
 
-    const rented = listings.filter(
-      (property) => property.status === "rented",
+    const archived = myListings.filter(
+      (property) => property.status === "archived",
     ).length;
 
     return {
       total,
       published,
       drafts,
-      rented,
+      archived,
     };
-  }, [listings]);
+  }, [myListings]);
 
-  // Enquiry statistics remain connected to EnquiriesContext.
+  // ====================================================
+  // ENQUIRY STATISTICS
+  // ====================================================
+
   const enquiryStats = useMemo(
     () => ({
       total: enquiries.length,
@@ -98,7 +113,10 @@ function LandLordDashboardPage() {
     [enquiries],
   );
 
-  // Show the five most recently submitted enquiries.
+  // ====================================================
+  // RECENT ENQUIRIES
+  // ====================================================
+
   const recentEnquiries = useMemo(
     () =>
       [...enquiries]
@@ -111,8 +129,25 @@ function LandLordDashboardPage() {
     [enquiries],
   );
 
-  // ListingsContext places newly created listings at the beginning.
-  const recentListings = useMemo(() => listings.slice(0, 4), [listings]);
+  // ====================================================
+  // RECENT LANDLORD PROPERTIES
+  // ====================================================
+
+  const recentListings = useMemo(
+    () =>
+      [...myListings]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt ?? 0).getTime() -
+            new Date(a.createdAt ?? 0).getTime(),
+        )
+        .slice(0, 4),
+    [myListings],
+  );
+
+  // ====================================================
+  // STAT CARDS
+  // ====================================================
 
   const statCards = [
     {
@@ -131,7 +166,7 @@ function LandLordDashboardPage() {
       icon: CheckCircle2,
       iconStyle: "bg-success-light text-success",
       trend: "Visible to tenants",
-      trendIcon: ArrowUpRight,
+      trendIcon: TrendingUp,
     },
     {
       label: "Drafts",
@@ -143,15 +178,19 @@ function LandLordDashboardPage() {
       trendIcon: Clock3,
     },
     {
-      label: "Rented",
-      value: listingStats.rented,
-      description: "Properties marked as rented",
+      label: "Archived",
+      value: listingStats.archived,
+      description: "Archived properties",
       icon: Home,
       iconStyle: "bg-info-light text-info",
-      trend: "Completed listings",
-      trendIcon: TrendingUp,
+      trend: "Not currently published",
+      trendIcon: Building2,
     },
   ];
+
+  // ====================================================
+  // ENQUIRY CARDS
+  // ====================================================
 
   const enquiryCards = [
     {
@@ -179,6 +218,10 @@ function LandLordDashboardPage() {
       iconStyle: "bg-danger-light text-danger",
     },
   ];
+
+  // ====================================================
+  // RENDER
+  // ====================================================
 
   return (
     <main className="min-h-screen bg-canvas">
@@ -221,6 +264,7 @@ function LandLordDashboardPage() {
               >
                 Property overview
               </h2>
+
               <p className="mt-0.5 text-xs text-muted">
                 Your listing portfolio at a glance
               </p>
@@ -251,8 +295,9 @@ function LandLordDashboardPage() {
                       <p className="text-sm font-semibold text-muted">
                         {stat.label}
                       </p>
+
                       <p className="mt-2 text-3xl font-extrabold tracking-tight text-ink">
-                        {stat.value}
+                        {isListingsLoading ? "—" : stat.value}
                       </p>
                     </div>
 
@@ -284,6 +329,7 @@ function LandLordDashboardPage() {
             >
               Enquiry overview
             </h2>
+
             <p className="mt-0.5 text-xs text-muted">
               Keep track of tenant interest and responses
             </p>
@@ -308,6 +354,7 @@ function LandLordDashboardPage() {
                     <p className="text-2xl font-extrabold leading-none text-ink">
                       {item.value}
                     </p>
+
                     <p className="mt-1.5 truncate text-xs font-semibold text-muted">
                       {item.label}
                     </p>
@@ -327,6 +374,7 @@ function LandLordDashboardPage() {
                 <h2 className="text-base font-extrabold text-ink">
                   Recent enquiries
                 </h2>
+
                 <p className="mt-0.5 text-xs text-muted">
                   Latest messages from interested tenants
                 </p>
@@ -383,8 +431,6 @@ function LandLordDashboardPage() {
                             <CalendarDays size={12} />
                             {formatDate(enquiry.submittedAt)}
                           </span>
-
-                          <span>Move-in: {formatDate(enquiry.moveInDate)}</span>
                         </div>
                       </div>
                     </div>
@@ -392,6 +438,7 @@ function LandLordDashboardPage() {
                     <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
                       <span className="text-sm font-extrabold text-ink">
                         {formatRupee(enquiry.rent)}
+
                         <span className="ml-1 text-[10px] font-medium text-muted">
                           /mo
                         </span>
@@ -414,9 +461,11 @@ function LandLordDashboardPage() {
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-surface-muted text-muted">
                   <MessageSquare size={21} />
                 </span>
+
                 <h3 className="mt-3 text-sm font-bold text-ink">
                   No enquiries yet
                 </h3>
+
                 <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-muted">
                   Tenant enquiries will appear here when someone expresses
                   interest in a property.
@@ -433,6 +482,7 @@ function LandLordDashboardPage() {
                 <h2 className="text-base font-extrabold text-ink">
                   Quick actions
                 </h2>
+
                 <p className="mt-0.5 text-xs text-muted">
                   Manage your rental business
                 </p>
@@ -452,6 +502,7 @@ function LandLordDashboardPage() {
                     <span className="block text-sm font-bold text-ink">
                       Add property
                     </span>
+
                     <span className="mt-0.5 block text-xs text-muted">
                       Create a new rental listing
                     </span>
@@ -473,6 +524,7 @@ function LandLordDashboardPage() {
                     <span className="block text-sm font-bold text-ink">
                       Manage listings
                     </span>
+
                     <span className="mt-0.5 block text-xs text-muted">
                       Edit and manage your properties
                     </span>
@@ -494,6 +546,7 @@ function LandLordDashboardPage() {
                     <span className="block text-sm font-bold text-ink">
                       Manage enquiries
                     </span>
+
                     <span className="mt-0.5 block text-xs text-muted">
                       Review and respond to tenants
                     </span>
@@ -517,10 +570,12 @@ function LandLordDashboardPage() {
                   <h2 className="text-base font-extrabold text-ink">
                     Portfolio summary
                   </h2>
+
                   <p className="mt-0.5 text-xs text-muted">
                     Listing distribution
                   </p>
                 </div>
+
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-light text-accent">
                   <CircleDollarSign size={18} />
                 </span>
@@ -530,8 +585,11 @@ function LandLordDashboardPage() {
                 <span className="font-semibold text-ink-secondary">
                   Published properties
                 </span>
+
                 <span className="font-extrabold text-ink">
-                  {listingStats.published} / {listingStats.total}
+                  {isListingsLoading
+                    ? "—"
+                    : `${listingStats.published} / ${listingStats.total}`}
                 </span>
               </div>
 
@@ -551,8 +609,9 @@ function LandLordDashboardPage() {
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-success-light/70 p-3">
                   <p className="text-lg font-extrabold text-success">
-                    {listingStats.published}
+                    {isListingsLoading ? "—" : listingStats.published}
                   </p>
+
                   <p className="mt-0.5 text-[11px] font-semibold text-success">
                     Published
                   </p>
@@ -560,10 +619,11 @@ function LandLordDashboardPage() {
 
                 <div className="rounded-xl bg-surface-muted p-3">
                   <p className="text-lg font-extrabold text-ink">
-                    {listingStats.rented}
+                    {isListingsLoading ? "—" : listingStats.archived}
                   </p>
+
                   <p className="mt-0.5 text-[11px] font-semibold text-muted">
-                    Rented
+                    Archived
                   </p>
                 </div>
               </div>
@@ -578,6 +638,7 @@ function LandLordDashboardPage() {
               <h2 className="text-base font-extrabold text-ink">
                 Recent properties
               </h2>
+
               <p className="mt-0.5 text-xs text-muted">
                 A quick look at your property portfolio
               </p>
@@ -593,69 +654,70 @@ function LandLordDashboardPage() {
             </button>
           </div>
 
-          {recentListings.length > 0 ? (
+          {isListingsLoading ? (
+            <div className="rounded-2xl border border-border bg-white px-5 py-10 text-center">
+              <p className="text-sm font-semibold text-muted">
+                Loading your properties...
+              </p>
+            </div>
+          ) : recentListings.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {recentListings.map((property) => {
-                const isManageOnly =
-                  property.status === "draft" || property.status === "archived";
+              {recentListings.map((property) => (
+                <Link
+                  key={property.id}
+                  to="/landlord/listings"
+                  className="group overflow-hidden rounded-2xl border border-border bg-white shadow-soft transition-all duration-200 hover:-translate-y-1 hover:border-brand/20 hover:shadow-card"
+                >
+                  <div className="relative aspect-[16/10] overflow-hidden bg-surface-muted">
+                    <img
+                      src={property.image}
+                      alt={property.title}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
 
-                return (
-                  <Link
-                    key={property.id}
-                    to={
-                      isManageOnly
-                        ? "/landlord/listings"
-                        : `/landlord/dashboard`
-                    }
-                    className="group overflow-hidden rounded-2xl border border-border bg-white shadow-soft transition-all duration-200 hover:-translate-y-1 hover:border-brand/20 hover:shadow-card"
-                  >
-                    <div className="relative aspect-[16/10] overflow-hidden bg-surface-muted">
-                      <img
-                        src={property.image}
-                        alt={property.title}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
+                    <span
+                      className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold capitalize ${
+                        listingStatusStyles[property.status]
+                      }`}
+                    >
+                      {property.status}
+                    </span>
+                  </div>
 
-                      <span
-                        className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold capitalize ${
-                          listingStatusStyles[property.status]
-                        }`}
-                      >
-                        {property.status}
-                      </span>
-                    </div>
+                  <div className="p-4">
+                    <h3 className="truncate text-sm font-extrabold text-ink transition-colors group-hover:text-brand">
+                      {property.title}
+                    </h3>
 
-                    <div className="p-4">
-                      <h3 className="truncate text-sm font-extrabold text-ink transition-colors group-hover:text-brand">
-                        {property.title}
-                      </h3>
+                    <p className="mt-1 truncate text-xs text-muted">
+                      {property.location}, {property.city}
+                    </p>
 
-                      <p className="mt-1 truncate text-xs text-muted">
-                        {property.location}, {property.city}
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
+                      <p className="text-sm font-extrabold text-brand">
+                        {formatRupee(property.rent)}
+
+                        <span className="ml-1 text-[10px] font-medium text-muted">
+                          / month
+                        </span>
                       </p>
-
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
-                        <p className="text-sm font-extrabold text-brand">
-                          {formatRupee(property.rent)}
-                          <span className="ml-1 text-[10px] font-medium text-muted">
-                            / month
-                          </span>
-                        </p>
-                      </div>
                     </div>
-                  </Link>
-                );
-              })}
+                  </div>
+                </Link>
+              ))}
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-border-strong bg-white px-5 py-10 text-center">
               <Building2 size={25} className="mx-auto text-muted" />
+
               <h3 className="mt-3 text-sm font-bold text-ink">
                 No properties yet
               </h3>
+
               <p className="mt-1 text-xs text-muted">
                 Add your first rental property to get started.
               </p>
+
               <button
                 type="button"
                 onClick={() => navigate("/landlord/listings/new")}
@@ -672,6 +734,7 @@ function LandLordDashboardPage() {
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3">
           <div className="flex items-center gap-2 text-xs text-muted">
             <Settings2 size={15} />
+
             <span>
               Dashboard data is synced with your current Dwello workspace.
             </span>

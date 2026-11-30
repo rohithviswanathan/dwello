@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Building2,
@@ -12,13 +12,13 @@ import {
 import Input from "../../components/ui/Input";
 import Button from "../../components/ui/Button";
 import Alert from "../../components/ui/Alert";
-import { useAuth, type AuthRole } from "../../hooks/AuthContext";
+import { useAuth, type UserRole } from "../../hooks/AuthContext";
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { register } = useAuth();
 
-  const [role, setRole] = useState<AuthRole>("tenant");
+  const [role, setRole] = useState<UserRole>("tenant");
 
   const [formData, setFormData] = useState({
     name: "",
@@ -40,13 +40,18 @@ export default function RegisterPage() {
     setError("");
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (isSubmitting) return;
 
     if (!formData.name.trim()) {
       setError("Please enter your full name.");
+      return;
+    }
+
+    if (!formData.email.trim()) {
+      setError("Please enter your email address.");
       return;
     }
 
@@ -69,7 +74,7 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      const user = register({
+      const user = await register({
         name: formData.name.trim(),
         email: formData.email.trim(),
         password: formData.password,
@@ -81,10 +86,19 @@ export default function RegisterPage() {
 
       navigate(destination, { replace: true });
     } catch (err) {
+      const apiError = err as {
+        response?: {
+          data?: {
+            message?: string;
+          };
+        };
+        message?: string;
+      };
+
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to create your account. Please try again.",
+        apiError.response?.data?.message ||
+          apiError.message ||
+          "Unable to create your account. Please try again.",
       );
 
       setIsSubmitting(false);
