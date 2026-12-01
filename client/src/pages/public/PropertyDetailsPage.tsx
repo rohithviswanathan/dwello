@@ -131,7 +131,7 @@ export default function PropertyDetailsPage() {
             <MapPin size={28} />
           </div>
 
-          <h1 className="font-display text-3xl font-semibold text-ink">
+          <h1 className="font-display text-xl font-semibold text-ink sm:text-3xl">
             Property not found
           </h1>
 
@@ -164,7 +164,7 @@ export default function PropertyDetailsPage() {
         <button
           type="button"
           onClick={() => navigate("/properties")}
-          className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-muted transition hover:text-brand"
+          className="mb-5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-muted transition hover:text-brand max-sm:w-full"
         >
           <ArrowLeft size={17} />
           Back to properties
@@ -175,18 +175,18 @@ export default function PropertyDetailsPage() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start"
+          className="mb-5 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:items-start sm:text-left"
         >
-          <div>
-            <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+            <div className="mb-2 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
               <Badge variant="success">Available for rent</Badge>
             </div>
 
-            <h1 className="pb-1 text-2xl font-semibold text-ink sm:text-3xl">
+            <h1 className="pb-1 text-xl font-semibold text-ink sm:text-3xl">
               {property.title}
             </h1>
 
-            <p className="mt-2 flex items-center gap-2 text-sm text-muted">
+            <p className="mt-2 flex items-center justify-center gap-2 text-sm text-muted sm:justify-start">
               <MapPin size={16} />
               {property.location}, {property.city}
             </p>
@@ -199,7 +199,7 @@ export default function PropertyDetailsPage() {
             aria-label={
               saved ? "Remove property from saved properties" : "Save property"
             }
-            className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition ${
+            className={`inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold transition max-sm:w-full ${
               saved
                 ? "border-brand bg-brand-light text-brand"
                 : "border-border bg-white text-ink hover:border-brand hover:text-brand"
@@ -213,7 +213,13 @@ export default function PropertyDetailsPage() {
         {/* Actual property image */}
         <PropertyGallery
           title={property.title}
-          images={property.image ? [property.image] : []}
+          images={
+            property.galleryImages?.length
+              ? property.galleryImages
+              : property.image
+                ? [property.image]
+                : []
+          }
         />
 
         {/* Main content */}
@@ -226,7 +232,7 @@ export default function PropertyDetailsPage() {
                 Property overview
               </h2>
 
-              <div className="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-4">
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-4">
                 <div className="flex items-center gap-3">
                   <BedDouble className="shrink-0 text-brand" size={21} />
                   <div>
@@ -344,7 +350,7 @@ export default function PropertyDetailsPage() {
           </div>
 
           {/* Rental information and enquiry */}
-          <aside className="lg:sticky lg:top-24">
+          <aside className="min-w-0 lg:sticky lg:top-24">
             <div className="rounded-xl border border-border bg-white p-5 shadow-card">
               <p className="pb-1 text-sm text-muted">Monthly rent</p>
 

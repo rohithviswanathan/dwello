@@ -19,4 +19,20 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: ['src/hooks/*Context.tsx'],
+    rules: {
+      'react-refresh/only-export-components': [
+        'error',
+        {
+          allowExportNames: [
+            'useAuth',
+            'useEnquiries',
+            'useFavorites',
+            'useListings',
+          ],
+        },
+      ],
+    },
+  },
 ])

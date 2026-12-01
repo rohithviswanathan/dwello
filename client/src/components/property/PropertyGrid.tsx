@@ -8,6 +8,7 @@ interface PropertyGridProps {
   properties: PropertyCardData[];
   loading?: boolean;
   columns?: 2 | 3 | 4;
+  animateItems?: boolean;
   skeletonCount?: number;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -26,6 +27,7 @@ function PropertyGrid({
   properties,
   loading = false,
   columns = 3,
+  animateItems = true,
   skeletonCount = 6,
   emptyTitle = "No properties found",
   emptyDescription = "Try changing your search or filters to discover more properties.",
@@ -82,23 +84,28 @@ function PropertyGrid({
 
   return (
     <motion.div
-      layout
+      layout={animateItems}
       className={`grid items-stretch gap-5 ${columnStyles[columns]} ${className}`}
     >
       {properties.map((property, index) => (
         <motion.div
           key={property.id}
-          layout
-          initial={{ opacity: 0, y: 12 }}
+          layout={animateItems}
+          initial={animateItems ? { opacity: 0, y: 12 } : false}
           animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.25,
-            delay: Math.min(index * 0.04, 0.2),
-          }}
+          transition={
+            animateItems
+              ? {
+                  duration: 0.25,
+                  delay: Math.min(index * 0.04, 0.2),
+                }
+              : { duration: 0 }
+          }
           className="min-w-0"
         >
           <PropertyCard
             property={property}
+            animateEntrance={animateItems}
             isFavorite={isFavorite?.(property.id) ?? false}
             onFavoriteToggle={onFavoriteToggle}
           />

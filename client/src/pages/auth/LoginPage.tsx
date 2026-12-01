@@ -108,7 +108,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-canvas px-4 py-10">
+    <main className="flex min-h-[calc(100vh-140px)] items-center justify-center bg-canvas px-4 py-6 sm:py-10">
       <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-white shadow-card md:grid-cols-2">
         <div className="relative hidden flex-col justify-between overflow-hidden bg-ink p-9 text-white md:flex">
           <div className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand/20 blur-3xl" />
@@ -147,24 +147,14 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-center p-6 sm:p-10">
+        <div className="flex items-center justify-center p-5 sm:p-10">
           <div className="w-full max-w-md">
-            <div className="mb-8 md:hidden">
-              <Link to="/" className="inline-flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-lg font-extrabold text-white">
-                  D
-                </span>
-
-                <span className="text-xl font-extrabold text-ink">Dwello</span>
-              </Link>
-            </div>
-
             <div>
-              <h2 className="font-display text-3xl font-semibold text-ink">
+              <h2 className="text-center font-display text-xl font-semibold text-ink sm:text-left sm:text-3xl">
                 Sign in to Dwello
               </h2>
 
-              <p className="mt-2 pt-2 text-sm leading-6 text-muted">
+              <p className="mt-2 pt-2 text-center text-sm leading-6 text-muted sm:text-left">
                 Enter your account details to continue.
               </p>
             </div>
@@ -204,29 +194,18 @@ export default function LoginPage() {
                 required
               />
 
-              <div>
-                <Input
-                  label="Password"
-                  type="password"
-                  placeholder="Enter your password"
-                  leftIcon={<LockKeyhole size={18} />}
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    setError("");
-                  }}
-                  required
-                />
-
-                <div className="mt-2 flex justify-end">
-                  <Link
-                    to="/forgot-password"
-                    className="text-sm font-semibold text-brand transition hover:text-brand-dark"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-              </div>
+              <Input
+                label="Password"
+                type="password"
+                placeholder="Enter your password"
+                leftIcon={<LockKeyhole size={18} />}
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setError("");
+                }}
+                required
+              />
 
               <Button
                 type="submit"

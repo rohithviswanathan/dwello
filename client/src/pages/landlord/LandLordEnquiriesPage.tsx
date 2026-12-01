@@ -24,12 +24,14 @@ import {
 
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
+import Pagination from "../../components/ui/Pagination";
 
 import {
   useEnquiries,
   type Enquiry,
   type EnquiryStatus,
 } from "../../hooks/EnquiriesContext";
+import useMobileCardPagination from "../../hooks/useMobileCardPagination";
 
 type FilterStatus = "all" | EnquiryStatus;
 type ActionStatus = "accepted" | "rejected";
@@ -589,6 +591,11 @@ export default function LandlordEnquiriesPage() {
         (a, b) => getTimestamp(b.submittedAt) - getTimestamp(a.submittedAt),
       );
   }, [enquiries, activeFilter, searchQuery]);
+  const {
+    visibleItems: visibleEnquiries,
+    pagination: enquiriesPagination,
+    resetPage: resetEnquiriesPage,
+  } = useMobileCardPagination(filteredEnquiries);
 
   // ====================================================
   // UPDATE ENQUIRY STATUS
@@ -690,16 +697,16 @@ export default function LandlordEnquiriesPage() {
             Back to dashboard
           </button>
 
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <div className="mb-2 flex items-center gap-2">
+          <div className="flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:items-end sm:text-left">
+            <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+              <div className="mb-2 flex items-center justify-center gap-2 sm:justify-start">
                 <span className="h-1 w-7 rounded-full bg-brand" />
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-brand">
                   Landlord workspace
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+              <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-4xl">
                 Enquiry management
               </h1>
 
@@ -709,7 +716,7 @@ export default function LandlordEnquiriesPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 rounded-lg border border-border bg-white px-3.5 py-2.5 shadow-soft">
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-white px-3.5 py-2.5 shadow-soft max-sm:w-full">
               <MessageSquare size={17} className="text-brand" />
               <span className="text-sm font-bold text-ink">
                 {isLoading ? "—" : stats.pending}
@@ -720,7 +727,7 @@ export default function LandlordEnquiriesPage() {
         </div>
 
         {/* Statistics */}
-        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-6 grid grid-cols-1 gap-3 lg:grid-cols-4">
           {statCards.map((stat, index) => (
             <motion.div
               key={stat.label}
@@ -770,7 +777,10 @@ export default function LandlordEnquiriesPage() {
                   <input
                     type="search"
                     value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
+                    onChange={(event) => {
+                      resetEnquiriesPage();
+                      setSearchQuery(event.target.value);
+                    }}
                     placeholder="Search tenant or property..."
                     aria-label="Search tenant enquiries"
                     className="h-10 w-full rounded-lg border border-border bg-white pl-9 pr-3 text-sm text-ink outline-none transition-all placeholder:text-subtle focus:border-brand focus:ring-2 focus:ring-brand/10"
@@ -804,7 +814,10 @@ export default function LandlordEnquiriesPage() {
                   <button
                     key={option.value}
                     type="button"
-                    onClick={() => setActiveFilter(option.value)}
+                    onClick={() => {
+                      resetEnquiriesPage();
+                      setActiveFilter(option.value);
+                    }}
                     aria-pressed={isActive}
                     className={`inline-flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-all duration-150 ${
                       isActive
@@ -891,7 +904,7 @@ export default function LandlordEnquiriesPage() {
                 className="grid grid-cols-1 gap-4 xl:grid-cols-2"
               >
                 <AnimatePresence mode="popLayout">
-                  {filteredEnquiries.map((enquiry) => (
+                  {visibleEnquiries.map((enquiry) => (
                     <EnquiryCard
                       key={enquiry.id}
                       enquiry={enquiry}
@@ -901,6 +914,11 @@ export default function LandlordEnquiriesPage() {
                     />
                   ))}
                 </AnimatePresence>
+                {enquiriesPagination && (
+                  <div className="col-span-full flex justify-center pt-2">
+                    <Pagination {...enquiriesPagination} />
+                  </div>
+                )}
               </motion.div>
             ) : (
               <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-canvas/50 px-5 py-10 text-center">
@@ -930,6 +948,7 @@ export default function LandlordEnquiriesPage() {
                     size="sm"
                     className="mt-4"
                     onClick={() => {
+                      resetEnquiriesPage();
                       setSearchQuery("");
                       setActiveFilter("all");
                     }}

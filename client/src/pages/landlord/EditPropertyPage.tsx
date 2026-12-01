@@ -1,4 +1,10 @@
-import { useEffect, useState, type FormEvent, type ChangeEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ChangeEvent,
+} from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -15,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 
-import { useListings } from "../../hooks/ListingsContext";
+import { useListings, type Listing } from "../../hooks/ListingsContext";
 import { uploadPropertyImages } from "../../services/propertyService";
 
 interface PropertyForm {
@@ -91,10 +97,10 @@ const getDateInputValue = (value?: string) => {
   return getLocalDateString(date);
 };
 
-const createInitialForm = (listing?: any): PropertyForm => ({
+const createInitialForm = (listing?: Listing): PropertyForm => ({
   title: listing?.title ?? "",
   description: listing?.description ?? "",
-  address: listing?.address ?? listing?.location ?? "",
+  address: listing?.location ?? "",
   city: listing?.city ?? "",
   state: listing?.state ?? "",
   pincode: listing?.pincode ?? "",
@@ -102,7 +108,7 @@ const createInitialForm = (listing?: any): PropertyForm => ({
   deposit: listing ? String(listing.deposit ?? 0) : "",
   bedrooms: listing ? String(listing.bedrooms) : "2",
   bathrooms: listing ? String(listing.bathrooms) : "1",
-  areaSqFt: listing ? String(listing.areaSqFt ?? listing.area ?? "") : "",
+  areaSqFt: listing ? String(listing.area) : "",
   propertyType: listing?.propertyType ?? "Apartment",
   furnishing: listing?.furnishing ?? "Unfurnished",
   availableFrom: getDateInputValue(listing?.availableFrom),
@@ -125,16 +131,18 @@ function EditPropertyPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [submitError, setSubmitError] = useState("");
+  const initializedListingId = useRef<string | null>(null);
 
   // Populate the form when listing data becomes available or the route changes.
   useEffect(() => {
-    if (!listing) return;
+    if (!listing || initializedListingId.current === listing.id) return;
 
+    initializedListingId.current = listing.id;
     setForm(createInitialForm(listing));
     setSelectedImages([]);
     setErrors({});
     setSubmitError("");
-  }, [listingId, listing?.id]);
+  }, [listing]);
 
   const updateField = (field: keyof PropertyForm, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -347,7 +355,7 @@ function EditPropertyPage() {
             <Home size={22} />
           </div>
 
-          <h1 className="font-display text-2xl font-semibold text-ink">
+          <h1 className="font-display text-xl font-semibold text-ink sm:text-2xl">
             Loading property
           </h1>
 
@@ -367,7 +375,7 @@ function EditPropertyPage() {
             <Home size={22} />
           </div>
 
-          <h1 className="font-display text-2xl font-semibold text-ink">
+          <h1 className="font-display text-xl font-semibold text-ink sm:text-2xl">
             Property not found
           </h1>
 
@@ -402,14 +410,14 @@ function EditPropertyPage() {
           Back to listings
         </button>
 
-        <div className="mb-7 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-brand">
+        <div className="mb-7 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-end sm:text-left">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+            <div className="mb-2 flex items-center justify-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-brand sm:justify-start">
               <Home size={15} />
               Landlord workspace
             </div>
 
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-4xl">
               Edit property
             </h1>
 
@@ -419,7 +427,7 @@ function EditPropertyPage() {
             </p>
           </div>
 
-          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-semibold text-muted">
+          <span className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-semibold text-muted max-sm:self-center">
             <span
               className={`h-2 w-2 rounded-full ${
                 listing.status === "available"
@@ -438,7 +446,7 @@ function EditPropertyPage() {
             <div className="space-y-5">
               {/* Basic information */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Home size={19} />
                   </div>
@@ -497,7 +505,7 @@ function EditPropertyPage() {
                       maxLength={5000}
                     />
 
-                    <div className="mt-1 flex justify-between gap-3">
+                    <div className="mt-1 flex justify-between gap-3 max-sm:flex-col">
                       {errors.description ? (
                         <p className="text-xs font-semibold text-danger">
                           {errors.description}
@@ -564,7 +572,7 @@ function EditPropertyPage() {
 
               {/* Location */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <MapPin size={19} />
                   </div>
@@ -679,7 +687,7 @@ function EditPropertyPage() {
 
               {/* Property details */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Ruler size={19} />
                   </div>
@@ -877,7 +885,7 @@ function EditPropertyPage() {
 
               {/* Property images */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <ImageIcon size={19} />
                   </div>
@@ -900,7 +908,7 @@ function EditPropertyPage() {
                     </p>
 
                     <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-                      {existingImages.map((image: any) => (
+                      {existingImages.map((image) => (
                         <div
                           key={image.id}
                           className="relative aspect-square overflow-hidden rounded-xl border border-border bg-surface-muted"

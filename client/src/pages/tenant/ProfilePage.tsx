@@ -87,7 +87,7 @@ function ProfilePage() {
   const { enquiries } = useEnquiries();
   const { myListings } = useListings();
 
-  const { user, logout, updateProfile } = useAuth();
+  const { user, logout, updateProfile, changePassword } = useAuth();
 
   const isLandlord = user?.role === "landlord";
   const accountLabel = isLandlord ? "Landlord" : "Tenant";
@@ -123,6 +123,7 @@ function ProfilePage() {
     newPassword: "",
     confirmPassword: "",
   });
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
 
   const [preferences, setPreferences] = useState<NotificationPreferences>(() =>
     getStoredPreferences(preferencesStorageKey),
@@ -145,6 +146,7 @@ function ProfilePage() {
       user?.location,
     );
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the profile form when the authenticated account changes.
     setProfile(accountProfile);
     setForm(accountProfile);
     setIsEditing(false);
@@ -154,6 +156,7 @@ function ProfilePage() {
 
   // Load preferences whenever the active account changes.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Load account-scoped local preferences.
     setPreferences(getStoredPreferences(preferencesStorageKey));
   }, [preferencesStorageKey]);
 
@@ -208,10 +211,19 @@ function ProfilePage() {
 
       showSuccess("Your profile has been updated successfully.");
     } catch (error) {
+      const apiError = error as {
+        response?: {
+          data?: {
+            message?: string;
+          };
+        };
+        message?: string;
+      };
+
       setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to update your profile. Please try again.",
+        apiError.response?.data?.message ||
+          apiError.message ||
+          "Unable to update your profile. Please try again.",
       );
     }
   };
@@ -222,11 +234,11 @@ function ProfilePage() {
     setErrorMessage("");
   };
 
-  const handlePasswordChange = (event: FormEvent<HTMLFormElement>) => {
+  const handlePasswordChange = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (passwordForm.currentPassword.length < 6) {
-      setErrorMessage("Please enter a valid current password.");
+    if (!passwordForm.currentPassword) {
+      setErrorMessage("Please enter your current password.");
       return;
     }
 
@@ -240,15 +252,51 @@ function ProfilePage() {
       return;
     }
 
-    setPasswordForm({
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    });
+    if (passwordForm.currentPassword === passwordForm.newPassword) {
+      setErrorMessage(
+        "Your new password must be different from your current password.",
+      );
+      return;
+    }
 
-    showSuccess(
-      "Password validation completed. Password updates are not connected to the backend yet.",
-    );
+    setErrorMessage("");
+    setSuccessMessage("");
+    setIsChangingPassword(true);
+
+    try {
+      await changePassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+      showSuccess("Your password has been changed successfully.");
+    } catch (error) {
+      const apiError = error as {
+        response?: {
+          data?: {
+            message?: string;
+            errors?: Record<string, string[]>;
+          };
+        };
+        message?: string;
+      };
+
+      setErrorMessage(
+        Object.values(apiError.response?.data?.errors ?? {})
+          .flat()
+          .join(" ") ||
+          apiError.response?.data?.message ||
+          apiError.message ||
+          "Unable to change your password. Please try again.",
+      );
+    } finally {
+      setIsChangingPassword(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -311,7 +359,7 @@ function ProfilePage() {
       <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-9">
         {/* Page heading */}
         <div className="mb-6">
-          <div className="mb-2 flex items-center gap-2 text-sm text-muted">
+          <div className="mb-2 flex items-center justify-center gap-2 text-sm text-muted sm:justify-start">
             <Link
               to={dashboardPath}
               className="transition-colors hover:text-brand"
@@ -324,9 +372,9 @@ function ProfilePage() {
             <span className="font-semibold text-ink">My Profile</span>
           </div>
 
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
             <div>
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-[34px]">
+              <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-[34px]">
                 My Profile
               </h1>
 
@@ -386,7 +434,7 @@ function ProfilePage() {
         {/* Profile overview */}
         <Card padding="md" className="mb-6 overflow-hidden">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-4">
+            <div className="flex min-w-0 flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
               <div className="relative shrink-0">
                 <Avatar
                   name={displayName}
@@ -414,7 +462,7 @@ function ProfilePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:min-w-[250px]">
+            <div className="grid w-full grid-cols-1 gap-3 sm:w-auto sm:min-w-[250px] sm:grid-cols-2">
               <div className="rounded-xl bg-brand-soft px-4 py-3">
                 <p className="text-2xl font-extrabold text-brand">
                   {isLandlord ? listingCount : favoriteIds.length}
@@ -688,7 +736,9 @@ function ProfilePage() {
                         label="Current password"
                         type="password"
                         placeholder="Enter current password"
+                        autoComplete="current-password"
                         value={passwordForm.currentPassword}
+                        required
                         onChange={(event) =>
                           setPasswordForm((current) => ({
                             ...current,
@@ -701,7 +751,9 @@ function ProfilePage() {
                         label="New password"
                         type="password"
                         placeholder="At least 8 characters"
+                        autoComplete="new-password"
                         value={passwordForm.newPassword}
+                        required
                         onChange={(event) =>
                           setPasswordForm((current) => ({
                             ...current,
@@ -715,7 +767,9 @@ function ProfilePage() {
                         label="Confirm new password"
                         type="password"
                         placeholder="Re-enter your new password"
+                        autoComplete="new-password"
                         value={passwordForm.confirmPassword}
+                        required
                         onChange={(event) =>
                           setPasswordForm((current) => ({
                             ...current,
@@ -725,8 +779,13 @@ function ProfilePage() {
                       />
 
                       <div className="pt-2">
-                        <Button type="submit" leftIcon={<KeyRound size={15} />}>
-                          Validate password
+                        <Button
+                          type="submit"
+                          leftIcon={<KeyRound size={15} />}
+                          loading={isChangingPassword}
+                          disabled={isChangingPassword}
+                        >
+                          Change password
                         </Button>
                       </div>
                     </form>

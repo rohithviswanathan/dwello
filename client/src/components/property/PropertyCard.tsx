@@ -20,6 +20,7 @@ export interface PropertyCardData {
 
 interface PropertyCardProps {
   property: PropertyCardData;
+  animateEntrance?: boolean;
   isFavorite?: boolean;
   onFavoriteToggle?: (propertyId: string) => void | Promise<void>;
   className?: string;
@@ -27,6 +28,7 @@ interface PropertyCardProps {
 
 function PropertyCard({
   property,
+  animateEntrance = true,
   isFavorite = false,
   onFavoriteToggle,
   className = "",
@@ -93,9 +95,9 @@ function PropertyCard({
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 12 }}
+      initial={animateEntrance ? { opacity: 0, y: 12 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
+      transition={animateEntrance ? { duration: 0.25 } : { duration: 0 }}
       onClick={handleCardClick}
       className={`
         group cursor-pointer overflow-hidden rounded-xl

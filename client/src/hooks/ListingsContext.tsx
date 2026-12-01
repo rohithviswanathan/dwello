@@ -33,6 +33,7 @@ export type ListingStatus = "available" | "draft" | "archived";
 
 export type Listing = Omit<PropertyCardData, "status"> & {
   status: ListingStatus;
+  galleryImages: string[];
 
   description: string;
   deposit: number;
@@ -128,6 +129,15 @@ function mapPropertyToListing(property: Property): Listing {
     furnishing: property.furnishing,
 
     image: primaryImage?.url ?? "",
+    galleryImages:
+      property.images
+        ?.slice()
+        .sort(
+          (a, b) =>
+            Number(b.isPrimary) - Number(a.isPrimary) ||
+            a.sortOrder - b.sortOrder,
+        )
+        .map((image) => image.url) ?? [],
 
     status: mapPropertyStatus(property.status),
 
@@ -178,17 +188,37 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
       sort: "newest",
     });
 
-    let properties = [...firstPage.properties];
+    const properties = [...firstPage.properties];
+    const pageBatchSize = 5;
 
-    // Retrieve remaining pages if more than 50 properties exist.
-    for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
-      const result = await getPublicProperties({
-        page,
-        limit: 50,
-        sort: "newest",
-      });
+    // Load subsequent pages in small parallel batches rather than waiting on
+    // each request sequentially.
+    for (
+      let firstPageInBatch = 2;
+      firstPageInBatch <= firstPage.pagination.totalPages;
+      firstPageInBatch += pageBatchSize
+    ) {
+      const pageNumbers = Array.from(
+        {
+          length: Math.min(
+            pageBatchSize,
+            firstPage.pagination.totalPages - firstPageInBatch + 1,
+          ),
+        },
+        (_, index) => firstPageInBatch + index,
+      );
 
-      properties = [...properties, ...result.properties];
+      const results = await Promise.all(
+        pageNumbers.map((page) =>
+          getPublicProperties({
+            page,
+            limit: 50,
+            sort: "newest",
+          }),
+        ),
+      );
+
+      properties.push(...results.flatMap((result) => result.properties));
     }
 
     setListings(properties.map(mapPropertyToListing));

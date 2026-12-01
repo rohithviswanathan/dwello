@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { useListings } from "../../hooks/ListingsContext";
 import Button from "../../components/ui/Button";
+import Pagination from "../../components/ui/Pagination";
+import useMobileCardPagination from "../../hooks/useMobileCardPagination";
 
 type ManageableStatus = "available" | "draft" | "archived";
 type StatusFilter = "all" | ManageableStatus;
@@ -110,6 +112,11 @@ function ManageListingsPage() {
       return matchesSearch && matchesStatus;
     });
   }, [myListings, search, activeFilter]);
+  const {
+    visibleItems: visibleListings,
+    pagination: listingsPagination,
+    resetPage: resetListingsPage,
+  } = useMobileCardPagination(filteredListings);
 
   const handleStatusChange = async (id: string, status: ManageableStatus) => {
     if (processingId) return;
@@ -197,15 +204,15 @@ function ManageListingsPage() {
             Back to dashboard
           </button>
 
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
+          <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
+            <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
               <div className="mb-2 flex items-center gap-2 text-sm text-muted">
                 <span>Landlord</span>
                 <span>/</span>
                 <span className="font-semibold text-ink">Manage listings</span>
               </div>
 
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-[34px]">
+              <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-[34px]">
                 Your properties
               </h1>
 
@@ -218,6 +225,7 @@ function ManageListingsPage() {
               variant="primary"
               onClick={() => navigate("/landlord/listings/new")}
               leftIcon={<Plus size={16} />}
+              className="max-sm:w-full"
             >
               Add property
             </Button>
@@ -225,7 +233,7 @@ function ManageListingsPage() {
         </div>
 
         {/* Portfolio summary */}
-        <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-4">
           {summaryCards.map((item) => {
             const Icon = item.icon;
 
@@ -285,7 +293,10 @@ function ManageListingsPage() {
               <input
                 type="search"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  resetListingsPage();
+                  setSearch(event.target.value);
+                }}
                 placeholder="Search properties, locations..."
                 className="h-11 w-full rounded-xl border border-border bg-surface-muted/50 pl-10 pr-10 text-sm text-ink outline-none transition-all placeholder:text-subtle focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10"
               />
@@ -293,7 +304,10 @@ function ManageListingsPage() {
               {search && (
                 <button
                   type="button"
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    resetListingsPage();
+                    setSearch("");
+                  }}
                   aria-label="Clear search"
                   className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition-colors hover:bg-brand-light hover:text-brand"
                 >
@@ -310,9 +324,10 @@ function ManageListingsPage() {
               <div className="relative w-full sm:w-48">
                 <select
                   value={activeFilter}
-                  onChange={(event) =>
-                    setActiveFilter(event.target.value as StatusFilter)
-                  }
+                  onChange={(event) => {
+                    resetListingsPage();
+                    setActiveFilter(event.target.value as StatusFilter);
+                  }}
                   className="h-11 w-full appearance-none rounded-xl border border-border bg-white px-3.5 pr-9 text-sm font-semibold text-ink outline-none transition-all focus:border-brand focus:ring-4 focus:ring-brand/10"
                 >
                   {filterOptions.map((option) => (
@@ -339,7 +354,10 @@ function ManageListingsPage() {
                   <button
                     key={option.value}
                     type="button"
-                    onClick={() => setActiveFilter(option.value)}
+                    onClick={() => {
+                      resetListingsPage();
+                      setActiveFilter(option.value);
+                    }}
                     className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all duration-200 ${
                       isActive
                         ? "bg-brand text-white shadow-soft"
@@ -382,7 +400,7 @@ function ManageListingsPage() {
           </section>
         ) : filteredListings.length > 0 ? (
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredListings.map((property) => {
+            {visibleListings.map((property) => {
               const status = property.status ?? "draft";
               const statusInfo = statusConfig[status];
               const isProcessing = processingId === property.id;
@@ -486,7 +504,7 @@ function ManageListingsPage() {
 
                   {/* Listing actions */}
                   <div className="mt-auto border-t border-border bg-surface-muted/40 p-3">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <button
                         type="button"
                         disabled={Boolean(processingId)}
@@ -568,6 +586,11 @@ function ManageListingsPage() {
                 </article>
               );
             })}
+            {listingsPagination && (
+              <div className="col-span-full mt-1 flex justify-center">
+                <Pagination {...listingsPagination} />
+              </div>
+            )}
           </section>
         ) : (
           <section className="rounded-2xl border border-dashed border-border-strong bg-white px-5 py-14 text-center">
@@ -595,6 +618,7 @@ function ManageListingsPage() {
               <button
                 type="button"
                 onClick={() => {
+                  resetListingsPage();
                   setSearch("");
                   setActiveFilter("all");
                 }}

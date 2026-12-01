@@ -19,6 +19,8 @@ import {
 
 import { useListings, type ListingStatus } from "../../hooks/ListingsContext";
 import { useEnquiries } from "../../hooks/EnquiriesContext";
+import Pagination from "../../components/ui/Pagination";
+import useMobileCardPagination from "../../hooks/useMobileCardPagination";
 
 // ======================================================
 // HELPERS
@@ -134,6 +136,10 @@ function LandLordDashboardPage() {
         .slice(0, 5),
     [enquiries],
   );
+  const {
+    visibleItems: visibleRecentEnquiries,
+    pagination: recentEnquiriesPagination,
+  } = useMobileCardPagination(recentEnquiries);
 
   // ====================================================
   // RECENT LANDLORD PROPERTIES
@@ -229,15 +235,15 @@ function LandLordDashboardPage() {
     <main className="min-h-screen bg-canvas">
       <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         {/* Header */}
-        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+        <div className="mb-7 flex flex-col items-center gap-4 text-center sm:flex-row sm:items-center sm:justify-between sm:text-left">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
             <div className="mb-2 flex items-center gap-2 text-sm text-muted">
               <span>Landlord</span>
               <ChevronRight size={14} />
               <span className="font-semibold text-ink">Dashboard</span>
             </div>
 
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-[34px]">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-[34px]">
               Welcome back!
             </h1>
 
@@ -249,7 +255,7 @@ function LandLordDashboardPage() {
           <button
             type="button"
             onClick={() => navigate("/landlord/listings/new")}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-sm font-bold text-white shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-card focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 max-sm:w-full"
           >
             <Plus size={17} strokeWidth={2.5} />
             Add new property
@@ -258,7 +264,7 @@ function LandLordDashboardPage() {
 
         {/* Listing statistics */}
         <section aria-labelledby="listing-overview-title" className="mb-7">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-col items-center justify-between gap-2 text-center sm:flex-row sm:text-left">
             <div>
               <h2
                 id="listing-overview-title"
@@ -337,7 +343,7 @@ function LandLordDashboardPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             {enquiryCards.map((item) => {
               const Icon = item.icon;
 
@@ -394,7 +400,7 @@ function LandLordDashboardPage() {
 
             {recentEnquiries.length > 0 ? (
               <div className="divide-y divide-border">
-                {recentEnquiries.map((enquiry) => (
+                {visibleRecentEnquiries.map((enquiry) => (
                   <div
                     key={enquiry.id}
                     className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-surface-muted/50 sm:flex-row sm:items-center sm:justify-between"
@@ -457,6 +463,11 @@ function LandLordDashboardPage() {
                     </div>
                   </div>
                 ))}
+                {recentEnquiriesPagination && (
+                  <div className="px-5 py-3">
+                    <Pagination {...recentEnquiriesPagination} />
+                  </div>
+                )}
               </div>
             ) : (
               <div className="px-5 py-12 text-center">
@@ -746,8 +757,8 @@ function LandLordDashboardPage() {
         </section>
 
         {/* Footer note */}
-        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3">
-          <div className="flex items-center gap-2 text-xs text-muted">
+        <div className="mt-7 flex flex-col items-center justify-between gap-3 rounded-xl border border-border bg-white px-4 py-3 text-center sm:flex-row sm:text-left">
+          <div className="flex items-center justify-center gap-2 text-xs text-muted sm:justify-start">
             <Settings2 size={15} />
 
             <span>

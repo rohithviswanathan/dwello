@@ -38,6 +38,7 @@ const registerSchema = z
       .string()
       .trim()
       .optional()
+      .transform((value) => value?.replace(/[\s().-]/g, ""))
       .refine(
         (value) => !value || /^\+?[0-9]{7,15}$/.test(value),
         "Please provide a valid phone number.",
@@ -243,6 +244,7 @@ export const loginUser = async (
         name: user.name,
         email: user.email,
         phone: user.phone,
+        location: user.location,
         role: user.role,
         avatarUrl: user.avatarUrl,
         createdAt: user.createdAt,

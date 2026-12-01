@@ -59,7 +59,7 @@ function Footer() {
     <footer className="bg-[#242424] text-white">
       <div className="mx-auto max-w-[1280px] px-5 sm:px-6 lg:px-8">
         {/* Main footer */}
-        <div className="grid gap-8 py-10 md:grid-cols-[1.5fr_1fr_1fr] md:gap-8 lg:py-12">
+        <div className="grid gap-4 py-6 max-md:justify-items-start max-md:text-left md:grid-cols-[1.5fr_1fr_1fr] md:gap-8 md:py-10 lg:py-12">
           {/* Brand section */}
           <div className="max-w-sm">
             <Link
@@ -76,7 +76,7 @@ function Footer() {
               </span>
             </Link>
 
-            <p className="mt-4 max-w-xs text-sm leading-7 text-white/55">
+            <p className="mt-3 max-w-xs text-sm leading-7 text-white/55 md:mt-4">
               Find a place that feels like home. Discover rental properties and
               connect with landlords through Dwello.
             </p>
@@ -84,19 +84,20 @@ function Footer() {
 
           {/* Dynamic navigation groups */}
           {footerGroups.map((group) => (
-            <div key={group.title} className="mt-2 md:mt-0">
-              <h3 className="mb-4 text-sm font-extrabold tracking-wide text-white">
+            <div key={group.title} className="md:mt-0">
+              <h3 className="mb-2 text-sm font-extrabold tracking-wide text-white md:mb-4">
                 {group.title}
               </h3>
 
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col items-start gap-2 md:items-stretch md:gap-3">
                 {group.links.map((link) => (
                   <li key={link.label}>
                     <Link
                       to={link.to}
                       className="
                         inline-flex items-center gap-1
-                        text-[13px] font-medium text-white/55
+                        text-[13px] font-medium text-white/80 underline decoration-white/30 underline-offset-4
+                        md:text-white/55 md:no-underline
                         transition-colors duration-200
                         hover:text-white
                       "
@@ -111,7 +112,7 @@ function Footer() {
         </div>
 
         {/* Bottom footer */}
-        <div className="flex flex-col gap-3 border-t border-white/10 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col items-start gap-2 border-t border-white/10 py-5 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <p className="text-xs text-white/40">
             © {new Date().getFullYear()} Dwello. All rights reserved.
           </p>

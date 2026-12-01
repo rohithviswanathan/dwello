@@ -18,6 +18,7 @@ import {
   refreshAccessToken,
   logoutUser as apiLogout,
   updateUserProfile,
+  changeUserPassword,
 } from "../services/authService";
 
 import { setAccessToken } from "../services/api";
@@ -34,6 +35,10 @@ interface AuthContextValue {
     phone?: string | null;
     location?: string | null;
   }) => Promise<AuthUser>;
+  changePassword: (data: {
+    currentPassword: string;
+    newPassword: string;
+  }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -128,6 +133,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [],
   );
 
+  const changePassword = useCallback(
+    async (data: { currentPassword: string; newPassword: string }) => {
+      await changeUserPassword(data);
+    },
+    [],
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -138,6 +150,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         register,
         logout,
         updateProfile,
+        changePassword,
       }}
     >
       {children}

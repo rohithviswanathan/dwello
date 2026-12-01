@@ -3,9 +3,11 @@ import { Bookmark, Heart, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import Button from "../../components/ui/Button";
+import Pagination from "../../components/ui/Pagination";
 import PropertyGrid from "../../components/property/PropertyGrid";
 import type { PropertyCardData } from "../../components/property/PropertyCard";
 import { useFavorites } from "../../hooks/FavouritesContext";
+import useMobileCardPagination from "../../hooks/useMobileCardPagination";
 
 export default function SavedPropertiesPage() {
   const {
@@ -42,13 +44,17 @@ export default function SavedPropertiesPage() {
       }),
     [favoriteProperties],
   );
+  const {
+    visibleItems: visibleSavedProperties,
+    pagination: savedPropertiesPagination,
+  } = useMobileCardPagination(savedProperties);
 
   return (
     <main className="min-h-[70vh] bg-canvas">
-      <div className="mx-auto max-w-[1280px] px-5 py-8 sm:px-8 lg:py-10">
-        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
+      <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8 lg:py-10">
+      <div className="mb-7 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:items-end sm:text-left">
+        <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+          <div className="mb-2 flex items-center justify-center gap-2 sm:justify-start">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-light text-brand">
                 <Bookmark size={17} />
               </span>
@@ -58,7 +64,7 @@ export default function SavedPropertiesPage() {
               </span>
             </div>
 
-            <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
+            <h1 className="font-display text-xl font-semibold text-ink sm:text-4xl">
               Saved properties
             </h1>
 
@@ -67,7 +73,7 @@ export default function SavedPropertiesPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-center gap-3">
             <span className="inline-flex items-center rounded-full bg-brand-light px-3 py-1.5 text-sm font-semibold text-brand">
               {savedProperties.length} saved
             </span>
@@ -110,15 +116,22 @@ export default function SavedPropertiesPage() {
             </p>
           </div>
         ) : savedProperties.length > 0 ? (
-          <PropertyGrid
-            properties={savedProperties}
-            columns={3}
-            loading={false}
-            isFavorite={isFavorite}
-            onFavoriteToggle={toggleFavorite}
-            emptyTitle="No saved properties"
-            emptyDescription="Save properties using the heart icon to keep them here."
-          />
+          <>
+            <PropertyGrid
+              properties={visibleSavedProperties}
+              columns={3}
+              loading={false}
+              isFavorite={isFavorite}
+              onFavoriteToggle={toggleFavorite}
+              emptyTitle="No saved properties"
+              emptyDescription="Save properties using the heart icon to keep them here."
+            />
+            {savedPropertiesPagination && (
+              <div className="mt-5 flex justify-center">
+                <Pagination {...savedPropertiesPagination} />
+              </div>
+            )}
+          </>
         ) : (
           <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-dashed border-border-strong bg-white px-6 py-12 text-center">
             <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-light text-brand">

@@ -329,6 +329,7 @@ export function EnquiriesProvider({ children }: EnquiriesProviderProps) {
   useEffect(() => {
     if (isAuthLoading) return;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Start account-scoped API loading after auth restoration.
     void refreshEnquiries();
   }, [isAuthLoading, refreshEnquiries]);
 
@@ -349,7 +350,7 @@ export function EnquiriesProvider({ children }: EnquiriesProviderProps) {
       } catch (err) {
         const message = getErrorMessage(err);
         setError(message);
-        throw new Error(message);
+        throw new Error(message, { cause: err });
       }
     },
     [user, refreshEnquiries],
@@ -395,7 +396,7 @@ export function EnquiriesProvider({ children }: EnquiriesProviderProps) {
       } catch (err) {
         const message = getErrorMessage(err);
         setError(message);
-        throw new Error(message);
+        throw new Error(message, { cause: err });
       }
     },
     [user, enquiries],

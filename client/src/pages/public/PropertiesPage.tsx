@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowDownUp, SlidersHorizontal } from "lucide-react";
@@ -16,6 +16,7 @@ import { useListings } from "../../hooks/ListingsContext";
 import { useAuth } from "../../hooks/AuthContext";
 
 const PAGE_SIZE = 6;
+const MOBILE_PAGE_SIZE = 1;
 
 const DEFAULT_FILTERS: PropertyFilters = {
   minRent: "",
@@ -34,6 +35,9 @@ export default function PropertiesPage() {
   const { user } = useAuth();
   const isLandlord = user?.role === "landlord";
 
+  const [isMobile, setIsMobile] = useState(() =>
+    window.matchMedia("(max-width: 639px)").matches,
+  );
   const [draftFilters, setDraftFilters] =
     useState<PropertyFilters>(DEFAULT_FILTERS);
 
@@ -42,6 +46,19 @@ export default function PropertiesPage() {
 
   const [sortBy, setSortBy] = useState<SortOption>("recommended");
   const [currentPage, setCurrentPage] = useState(1);
+  const resultsRef = useRef<HTMLElement>(null);
+  const pageSize = isMobile ? MOBILE_PAGE_SIZE : PAGE_SIZE;
+
+  useEffect(() => {
+    const mobileBreakpoint = window.matchMedia("(max-width: 639px)");
+    const updateIsMobile = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches);
+    };
+
+    mobileBreakpoint.addEventListener("change", updateIsMobile);
+    return () =>
+      mobileBreakpoint.removeEventListener("change", updateIsMobile);
+  }, []);
 
   const { isFavorite, toggleFavorite } = useFavorites();
 
@@ -142,14 +159,17 @@ export default function PropertiesPage() {
     }
   }, [publishedProperties, searchValue, appliedFilters, sortBy]);
 
-  const totalPages = Math.ceil(filteredProperties.length / PAGE_SIZE);
+  const totalPages = Math.ceil(filteredProperties.length / pageSize);
 
   const safeCurrentPage = Math.min(currentPage, Math.max(totalPages, 1));
 
   const paginatedProperties = filteredProperties.slice(
-    (safeCurrentPage - 1) * PAGE_SIZE,
-    safeCurrentPage * PAGE_SIZE,
+    (safeCurrentPage - 1) * pageSize,
+    safeCurrentPage * pageSize,
   );
+  const resultCountText = isLoading
+    ? "Loading properties. Please wait..."
+    : `${filteredProperties.length} properties found`;
 
   const handleSearch = () => {
     setCurrentPage(1);
@@ -171,6 +191,24 @@ export default function PropertiesPage() {
     setCurrentPage(1);
   };
 
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+
+    const results = resultsRef.current;
+    if (!results) return;
+
+    const targetY = Math.max(
+      0,
+      results.getBoundingClientRect().top + window.scrollY - 90,
+    );
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches
+      ? "instant"
+      : "smooth";
+
+    window.scrollTo({ top: targetY, behavior });
+  };
+
   if (isLandlord) {
     return <Navigate to="/landlord/dashboard" replace />;
   }
@@ -183,14 +221,14 @@ export default function PropertiesPage() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end"
+          className="mb-6 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-end sm:text-left"
         >
-          <div>
-            <div className="mb-2 flex items-center gap-2">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+            <div className="mb-2 flex items-center justify-center gap-2 sm:justify-start">
               <Badge variant="brand">Find your next home</Badge>
             </div>
 
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-4xl">
               Explore rental properties
             </h1>
 
@@ -215,7 +253,7 @@ export default function PropertiesPage() {
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
           {/* Filters */}
           <aside className="min-w-0">
-            <div className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
+            <div className="mb-3 flex items-center justify-center gap-2 text-sm font-bold text-ink lg:justify-start">
               <SlidersHorizontal size={17} />
               Refine your search
             </div>
@@ -229,30 +267,56 @@ export default function PropertiesPage() {
           </aside>
 
           {/* Results */}
-          <section className="min-w-0">
-            <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-              <div>
+          <section
+            ref={resultsRef}
+            className="min-w-0 scroll-mt-6"
+            aria-busy={isLoading}
+          >
+            <div className="mb-4 grid grid-cols-2 items-center gap-3 sm:flex sm:justify-between">
+              <div className="col-span-2 max-sm:text-center sm:col-span-1">
                 <h2 className="text-lg font-bold text-ink">
                   Available properties
                 </h2>
 
-                <p className="mt-1 text-sm text-muted">
-                  {isLoading
-                    ? "Loading properties..."
-                    : `${filteredProperties.length} properties found`}
+                <p
+                  className="mt-1 hidden items-center gap-2 text-sm text-muted sm:flex"
+                  role={isLoading ? "status" : undefined}
+                  aria-live={isLoading ? "polite" : undefined}
+                >
+                  {isLoading && (
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin rounded-full border-2 border-brand/25 border-t-brand"
+                    />
+                  )}
+                  {resultCountText}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <ArrowDownUp size={16} className="shrink-0 text-muted" />
+              <p
+                className="flex items-center gap-2 text-sm text-muted sm:hidden"
+                role={isLoading ? "status" : undefined}
+                aria-live={isLoading ? "polite" : undefined}
+              >
+                {isLoading && (
+                  <span
+                    aria-hidden="true"
+                    className="h-4 w-4 animate-spin rounded-full border-2 border-brand/25 border-t-brand"
+                  />
+                )}
+                {resultCountText}
+              </p>
 
-                <label
-                  htmlFor="property-sort"
-                  className="whitespace-nowrap text-sm text-muted"
-                >
-                  Sort by
-                </label>
-
+              <div className="contents sm:flex sm:items-center sm:gap-2">
+                <div className="flex items-center justify-self-end gap-2">
+                  <ArrowDownUp size={16} className="shrink-0 text-muted" />
+                  <label
+                    htmlFor="property-sort"
+                    className="whitespace-nowrap text-sm text-muted"
+                  >
+                    Sort by
+                  </label>
+                </div>
                 <select
                   id="property-sort"
                   value={sortBy}
@@ -260,7 +324,7 @@ export default function PropertiesPage() {
                     setSortBy(event.target.value as SortOption);
                     setCurrentPage(1);
                   }}
-                  className="min-w-0 rounded-lg border border-border bg-white px-3 py-2 text-sm font-semibold text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10"
+                  className="col-span-2 w-full min-w-0 rounded-lg border border-border bg-white px-3 py-2 text-sm font-semibold text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/10 sm:col-span-1 sm:w-auto"
                 >
                   <option value="recommended">Recommended</option>
                   <option value="rent-low">Rent: Low to high</option>
@@ -278,8 +342,9 @@ export default function PropertiesPage() {
               <PropertyGrid
                 properties={paginatedProperties}
                 columns={3}
+                animateItems={false}
                 loading={isLoading}
-                skeletonCount={PAGE_SIZE}
+                skeletonCount={pageSize}
                 emptyTitle="No properties found"
                 emptyDescription="Try changing your search or adjusting the filters to discover more properties."
                 onFavoriteToggle={toggleFavorite}
@@ -292,10 +357,10 @@ export default function PropertiesPage() {
                 <Pagination
                   currentPage={safeCurrentPage}
                   totalPages={totalPages}
-                  onPageChange={setCurrentPage}
+                  onPageChange={handlePageChange}
                   totalItems={filteredProperties.length}
-                  pageSize={PAGE_SIZE}
-                  siblingCount={1}
+                  pageSize={pageSize}
+                  siblingCount={isMobile ? 0 : 1}
                 />
               </div>
             )}

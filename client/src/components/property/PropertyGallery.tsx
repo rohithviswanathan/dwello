@@ -17,30 +17,31 @@ function PropertyGallery({
   const [fullscreen, setFullscreen] = useState(false);
 
   const totalImages = images.length;
-  const activeImage = images[activeIndex];
+  const activeImageIndex =
+    totalImages === 0 ? 0 : Math.min(activeIndex, totalImages - 1);
+  const activeImage = images[activeImageIndex];
 
   const showPrevious = useCallback(() => {
-    setActiveIndex((current) =>
-      current === 0 ? totalImages - 1 : current - 1,
-    );
+    if (totalImages === 0) return;
+
+    setActiveIndex((current) => {
+      const currentIndex = Math.min(current, totalImages - 1);
+      return currentIndex === 0 ? totalImages - 1 : currentIndex - 1;
+    });
   }, [totalImages]);
 
   const showNext = useCallback(() => {
-    setActiveIndex((current) =>
-      current === totalImages - 1 ? 0 : current + 1,
-    );
+    if (totalImages === 0) return;
+
+    setActiveIndex((current) => {
+      const currentIndex = Math.min(current, totalImages - 1);
+      return currentIndex === totalImages - 1 ? 0 : currentIndex + 1;
+    });
   }, [totalImages]);
 
   const closeFullscreen = useCallback(() => {
     setFullscreen(false);
   }, []);
-
-  // Keep the active index valid when the image collection changes.
-  useEffect(() => {
-    setActiveIndex((current) =>
-      totalImages === 0 ? 0 : Math.min(current, totalImages - 1),
-    );
-  }, [totalImages]);
 
   // Fullscreen keyboard controls and scroll locking.
   useEffect(() => {
@@ -96,7 +97,7 @@ function PropertyGallery({
           <motion.img
             key={activeImage}
             src={activeImage}
-            alt={`${title} - Image ${activeIndex + 1}`}
+            alt={`${title} - Image ${activeImageIndex + 1}`}
             initial={{ opacity: 0.5 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -107,7 +108,7 @@ function PropertyGallery({
 
         {/* Image counter */}
         <span className="absolute bottom-3 left-3 rounded-lg bg-black/65 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-sm">
-          {activeIndex + 1} / {totalImages}
+          {activeImageIndex + 1} / {totalImages}
         </span>
 
         {/* Fullscreen */}
@@ -174,13 +175,13 @@ function PropertyGallery({
               type="button"
               onClick={() => setActiveIndex(index)}
               aria-label={`View image ${index + 1}`}
-              aria-pressed={activeIndex === index}
+              aria-pressed={activeImageIndex === index}
               className={`
                 relative h-[68px] w-[92px] shrink-0
                 overflow-hidden rounded-lg border-2
                 transition-all duration-200
                 ${
-                  activeIndex === index
+                  activeImageIndex === index
                     ? "border-brand opacity-100"
                     : "border-transparent opacity-65 hover:opacity-100"
                 }
@@ -225,7 +226,7 @@ function PropertyGallery({
             </button>
 
             <span className="absolute left-5 top-6 text-xs font-semibold text-white/70">
-              {title} · {activeIndex + 1} of {totalImages}
+              {title} · {activeImageIndex + 1} of {totalImages}
             </span>
 
             <div
@@ -251,7 +252,7 @@ function PropertyGallery({
               <motion.img
                 key={activeImage}
                 src={activeImage}
-                alt={`${title} - Image ${activeIndex + 1}`}
+                alt={`${title} - Image ${activeImageIndex + 1}`}
                 initial={{ opacity: 0, scale: 0.98 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.2 }}

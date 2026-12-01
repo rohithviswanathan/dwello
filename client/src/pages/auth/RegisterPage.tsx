@@ -6,6 +6,7 @@ import {
   House,
   LockKeyhole,
   Mail,
+  Phone,
   UserRound,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ export default function RegisterPage() {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
+    phone: "",
     password: "",
     confirmPassword: "",
   });
@@ -77,6 +79,7 @@ export default function RegisterPage() {
       const user = await register({
         name: formData.name.trim(),
         email: formData.email.trim(),
+        ...(formData.phone.trim() && { phone: formData.phone.trim() }),
         password: formData.password,
         role,
       });
@@ -90,13 +93,20 @@ export default function RegisterPage() {
         response?: {
           data?: {
             message?: string;
+            errors?: Array<{
+              field: string;
+              message: string;
+            }>;
           };
         };
         message?: string;
       };
 
       setError(
-        apiError.response?.data?.message ||
+        apiError.response?.data?.errors
+          ?.map(({ field, message }) => `${field}: ${message}`)
+          .join(" ") ||
+          apiError.response?.data?.message ||
           apiError.message ||
           "Unable to create your account. Please try again.",
       );
@@ -106,11 +116,11 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="flex min-h-[calc(100vh-68px)] items-center justify-center bg-canvas px-4 py-8 sm:py-10">
-      <div className="w-full max-w-3xl rounded-2xl border border-border bg-white p-6 shadow-card sm:p-9">
+    <main className="flex min-h-[calc(100vh-68px)] items-center justify-center bg-canvas px-3 py-6 sm:px-4 sm:py-10">
+      <div className="w-full max-w-3xl rounded-2xl border border-border bg-white p-4 shadow-card sm:p-9">
         {/* Heading */}
         <div className="mb-7 text-center">
-          <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
+          <h1 className="font-display text-xl font-semibold text-ink sm:text-4xl">
             Create your Dwello account
           </h1>
 
@@ -121,7 +131,7 @@ export default function RegisterPage() {
 
         {/* Account role */}
         <div className="mb-7">
-          <h2 className="mb-3 text-sm font-bold text-ink">
+          <h2 className="mb-3 text-center text-sm font-bold text-ink sm:text-left">
             I want to join Dwello as a
           </h2>
 
@@ -228,6 +238,16 @@ export default function RegisterPage() {
             value={formData.email}
             onChange={(event) => updateField("email", event.target.value)}
             required
+          />
+
+          <Input
+            label="Phone number"
+            type="tel"
+            autoComplete="tel"
+            placeholder="+91 8967857835"
+            leftIcon={<Phone size={18} />}
+            value={formData.phone}
+            onChange={(event) => updateField("phone", event.target.value)}
           />
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

@@ -6,6 +6,7 @@ import {
   Routes,
   useLocation,
 } from "react-router-dom";
+import { lazy, Suspense, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 
 import { House } from "lucide-react";
@@ -14,28 +15,40 @@ import { motion } from "motion/react";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 
-import PropertiesPage from "./pages/public/PropertiesPage";
-import PropertyDetailsPage from "./pages/public/PropertyDetailsPage";
-
-import LoginPage from "./pages/auth/LoginPage";
-import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
-import RegisterPage from "./pages/auth/RegisterPage";
-
-import MyEnquiriesPage from "./pages/tenant/MyEnquiriesPage";
-import TenantDashboardPage from "./pages/tenant/TenantDashboardPage";
-import ProfilePage from "./pages/tenant/ProfilePage";
-import SavedPropertiesPage from "./pages/tenant/SavedPropertiesPage";
-
-import LandLordDashboardPage from "./pages/landlord/LandLordDashboardPage";
-import AddPropertyPage from "./pages/landlord/AddPropertyPage";
-import ManageListingsPage from "./pages/landlord/ManageListingsPage";
-import EditPropertyPage from "./pages/landlord/EditPropertyPage";
-import LandLordEnquiriesPage from "./pages/landlord/LandLordEnquiriesPage";
-
 import { FavoritesProvider } from "./hooks/FavouritesContext";
 import { EnquiriesProvider } from "./hooks/EnquiriesContext";
 import { ListingsProvider } from "./hooks/ListingsContext";
 import { AuthProvider, useAuth, type UserRole } from "./hooks/AuthContext";
+
+const PropertiesPage = lazy(() => import("./pages/public/PropertiesPage"));
+const PropertyDetailsPage = lazy(
+  () => import("./pages/public/PropertyDetailsPage"),
+);
+const LoginPage = lazy(() => import("./pages/auth/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/auth/RegisterPage"));
+const MyEnquiriesPage = lazy(() => import("./pages/tenant/MyEnquiriesPage"));
+const TenantDashboardPage = lazy(
+  () => import("./pages/tenant/TenantDashboardPage"),
+);
+const ProfilePage = lazy(() => import("./pages/tenant/ProfilePage"));
+const SavedPropertiesPage = lazy(
+  () => import("./pages/tenant/SavedPropertiesPage"),
+);
+const LandLordDashboardPage = lazy(
+  () => import("./pages/landlord/LandLordDashboardPage"),
+);
+const AddPropertyPage = lazy(
+  () => import("./pages/landlord/AddPropertyPage"),
+);
+const ManageListingsPage = lazy(
+  () => import("./pages/landlord/ManageListingsPage"),
+);
+const EditPropertyPage = lazy(
+  () => import("./pages/landlord/EditPropertyPage"),
+);
+const LandLordEnquiriesPage = lazy(
+  () => import("./pages/landlord/LandLordEnquiriesPage"),
+);
 
 function getRoleHomePath(role: UserRole) {
   return role === "landlord" ? "/landlord/enquiries" : "/";
@@ -55,6 +68,17 @@ function AuthLoadingScreen() {
           Restoring your session...
         </p>
       </div>
+    </div>
+  );
+}
+
+function RouteLoadingScreen() {
+  return (
+    <div
+      role="status"
+      className="flex min-h-[50vh] items-center justify-center bg-canvas"
+    >
+      <p className="text-sm font-medium text-muted">Loading page...</p>
     </div>
   );
 }
@@ -146,9 +170,11 @@ function GuestOnlyRoute({ children }: { children: ReactNode }) {
 function AppLayout() {
   const { pathname } = useLocation();
 
-  const isAuthPage = ["/login", "/register", "/forgot-password"].includes(
-    pathname,
-  );
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
+
+  const isAuthPage = ["/login", "/register"].includes(pathname);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -182,137 +208,137 @@ function AppLayout() {
             ease: "easeOut",
           }}
         >
-          <Routes>
-            {/* Role-aware homepage */}
-            <Route path="/" element={<HomeRoute />} />
+          <Suspense fallback={<RouteLoadingScreen />}>
+            <Routes>
+              {/* Role-aware homepage */}
+              <Route path="/" element={<HomeRoute />} />
 
-            {/* Public property browsing: Guest and Tenant */}
-            <Route
-              path="/properties"
-              element={
-                <PublicBrowsingRoute>
-                  <PropertiesPage />
-                </PublicBrowsingRoute>
-              }
-            />
+              {/* Public property browsing: Guest and Tenant */}
+              <Route
+                path="/properties"
+                element={
+                  <PublicBrowsingRoute>
+                    <PropertiesPage />
+                  </PublicBrowsingRoute>
+                }
+              />
 
-            <Route
-              path="/properties/:propertyId"
-              element={
-                <PublicBrowsingRoute>
-                  <PropertyDetailsPage />
-                </PublicBrowsingRoute>
-              }
-            />
+              <Route
+                path="/properties/:propertyId"
+                element={
+                  <PublicBrowsingRoute>
+                    <PropertyDetailsPage />
+                  </PublicBrowsingRoute>
+                }
+              />
 
-            {/* Tenant routes */}
-            <Route
-              path="/saved"
-              element={
-                <RequireRole role="tenant">
-                  <SavedPropertiesPage />
-                </RequireRole>
-              }
-            />
+              {/* Tenant routes */}
+              <Route
+                path="/saved"
+                element={
+                  <RequireRole role="tenant">
+                    <SavedPropertiesPage />
+                  </RequireRole>
+                }
+              />
 
-            <Route
-              path="/my-enquiries"
-              element={
-                <RequireRole role="tenant">
-                  <MyEnquiriesPage />
-                </RequireRole>
-              }
-            />
+              <Route
+                path="/my-enquiries"
+                element={
+                  <RequireRole role="tenant">
+                    <MyEnquiriesPage />
+                  </RequireRole>
+                }
+              />
 
-            <Route
-              path="/dashboard"
-              element={
-                <RequireRole role="tenant">
-                  <TenantDashboardPage />
-                </RequireRole>
-              }
-            />
+              <Route
+                path="/dashboard"
+                element={
+                  <RequireRole role="tenant">
+                    <TenantDashboardPage />
+                  </RequireRole>
+                }
+              />
 
-            {/* Shared profile route */}
-            <Route
-              path="/profile"
-              element={
-                <RequireAuthenticated>
-                  <ProfilePage />
-                </RequireAuthenticated>
-              }
-            />
+              {/* Shared profile route */}
+              <Route
+                path="/profile"
+                element={
+                  <RequireAuthenticated>
+                    <ProfilePage />
+                  </RequireAuthenticated>
+                }
+              />
 
-            {/* Landlord routes */}
-            <Route
-              path="/landlord/dashboard"
-              element={
-                <RequireRole role="landlord">
-                  <LandLordDashboardPage />
-                </RequireRole>
-              }
-            />
+              {/* Landlord routes */}
+              <Route
+                path="/landlord/dashboard"
+                element={
+                  <RequireRole role="landlord">
+                    <LandLordDashboardPage />
+                  </RequireRole>
+                }
+              />
 
-            <Route
-              path="/landlord/listings"
-              element={
-                <RequireRole role="landlord">
-                  <ManageListingsPage />
-                </RequireRole>
-              }
-            />
+              <Route
+                path="/landlord/listings"
+                element={
+                  <RequireRole role="landlord">
+                    <ManageListingsPage />
+                  </RequireRole>
+                }
+              />
 
-            <Route
-              path="/landlord/listings/new"
-              element={
-                <RequireRole role="landlord">
-                  <AddPropertyPage />
-                </RequireRole>
-              }
-            />
+              <Route
+                path="/landlord/listings/new"
+                element={
+                  <RequireRole role="landlord">
+                    <AddPropertyPage />
+                  </RequireRole>
+                }
+              />
 
-            <Route
-              path="/landlord/listings/:listingId/edit"
-              element={
-                <RequireRole role="landlord">
-                  <EditPropertyPage />
-                </RequireRole>
-              }
-            />
+              <Route
+                path="/landlord/listings/:listingId/edit"
+                element={
+                  <RequireRole role="landlord">
+                    <EditPropertyPage />
+                  </RequireRole>
+                }
+              />
 
-            <Route
-              path="/landlord/enquiries"
-              element={
-                <RequireRole role="landlord">
-                  <LandLordEnquiriesPage />
-                </RequireRole>
-              }
-            />
+              <Route
+                path="/landlord/enquiries"
+                element={
+                  <RequireRole role="landlord">
+                    <LandLordEnquiriesPage />
+                  </RequireRole>
+                }
+              />
 
-            {/* Guest routes */}
-            <Route
-              path="/login"
-              element={
-                <GuestOnlyRoute>
-                  <LoginPage />
-                </GuestOnlyRoute>
-              }
-            />
+              {/* Guest routes */}
+              <Route
+                path="/login"
+                element={
+                  <GuestOnlyRoute>
+                    <LoginPage />
+                  </GuestOnlyRoute>
+                }
+              />
 
-            <Route
-              path="/register"
-              element={
-                <GuestOnlyRoute>
-                  <RegisterPage />
-                </GuestOnlyRoute>
-              }
-            />
+              <Route
+                path="/register"
+                element={
+                  <GuestOnlyRoute>
+                    <RegisterPage />
+                  </GuestOnlyRoute>
+                }
+              />
 
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-
-            {/* Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              {/* Fallback */}
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </motion.div>
       </div>
 

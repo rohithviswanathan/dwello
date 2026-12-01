@@ -103,7 +103,7 @@ function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className={`flex flex-wrap items-center justify-between gap-3 ${className}`}
+      className={`flex flex-wrap items-center justify-between gap-3 max-sm:flex-col max-sm:items-center max-sm:justify-center ${className}`}
     >
       {startItem !== undefined && endItem !== undefined && (
         <p className="text-xs font-medium text-muted">
@@ -115,7 +115,7 @@ function Pagination({
         </p>
       )}
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-1.5 max-sm:ml-0">
         <button
           type="button"
           aria-label="Previous page"

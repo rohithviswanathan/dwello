@@ -123,13 +123,13 @@ export default function TenantDashboardPage() {
     <main className="min-h-screen bg-canvas">
       <div className="mx-auto max-w-[1280px] px-4 py-7 sm:px-6 lg:px-8">
         {/* Welcome heading */}
-        <section className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
+        <section className="mb-7 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:items-center sm:text-left">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
             <p className="mb-1 text-sm font-semibold text-brand">
               TENANT OVERVIEW
             </p>
 
-            <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
+            <h1 className="font-display text-xl font-semibold text-ink sm:text-4xl">
               Your dashboard
             </h1>
 
@@ -138,8 +138,8 @@ export default function TenantDashboardPage() {
             </p>
           </div>
 
-          <Link to="/properties">
-            <Button leftIcon={<Search size={16} />} size="md">
+          <Link to="/properties" className="w-full sm:w-auto">
+            <Button leftIcon={<Search size={16} />} size="md" className="max-sm:w-full">
               Find a home
             </Button>
           </Link>
@@ -216,9 +216,9 @@ export default function TenantDashboardPage() {
 
         {/* Saved properties */}
         <section className="mb-9">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-center sm:text-left">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2 sm:justify-start">
                 <Bookmark size={18} className="text-brand" />
 
                 <h2 className="text-lg font-bold text-ink">Saved properties</h2>
@@ -276,9 +276,9 @@ export default function TenantDashboardPage() {
 
         {/* Recent enquiries */}
         <section className="mb-9">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-center sm:text-left">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-center gap-2 sm:justify-start">
                 <Send size={18} className="text-brand" />
 
                 <h2 className="text-lg font-bold text-ink">Recent enquiries</h2>

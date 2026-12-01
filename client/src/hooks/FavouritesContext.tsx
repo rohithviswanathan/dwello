@@ -91,6 +91,7 @@ export function FavoritesProvider({ children }: FavoritesProviderProps) {
   useEffect(() => {
     let mounted = true;
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear account-scoped data before loading the active tenant.
     setFavoriteProperties([]);
     setError(null);
 

@@ -4,13 +4,12 @@ import { ArrowUpRight, House, LogOut, Menu, UserRound, X } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/AuthContext";
 
-function Navbar() {
+function NavbarContent() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const logoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const location = useLocation();
   const navigate = useNavigate();
   const { user, isAuthenticated, isLoading, logout } = useAuth();
 
@@ -36,10 +35,6 @@ function Navbar() {
             { label: "Dashboard", to: "/dashboard" },
           ]
         : [{ label: "Explore Properties", to: "/properties" }];
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -86,19 +81,22 @@ function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-white/95 backdrop-blur-xl">
-      <div className="mx-auto flex h-[68px] max-w-[1280px] items-center justify-between px-5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[60px] max-w-[1280px] items-center justify-between px-4 sm:h-[68px] sm:px-6 lg:px-8">
         {/* Logo */}
         <Link
           to={logoDestination}
           onClick={closeMobileMenu}
           aria-label="Dwello home"
-          className="group flex shrink-0 items-center gap-2"
+          className="group flex shrink-0 items-center gap-1.5 sm:gap-2"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand text-white transition-transform duration-200 group-hover:scale-105">
-            <House size={20} strokeWidth={2.4} />
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand text-white transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
+            <House
+              className="h-[18px] w-[18px] sm:h-5 sm:w-5"
+              strokeWidth={2.4}
+            />
           </span>
 
-          <span className="text-[23px] font-extrabold tracking-[-1.2px] text-ink">
+          <span className="text-xl font-extrabold tracking-[-1.2px] text-ink sm:text-[23px]">
             dwell<span className="text-brand">o</span>
           </span>
         </Link>
@@ -225,7 +223,7 @@ function Navbar() {
         {isLoading ? (
           <div
             aria-hidden="true"
-            className="h-10 w-10 animate-pulse rounded-lg bg-surface-muted md:hidden"
+            className="h-9 w-9 animate-pulse rounded-lg bg-surface-muted sm:h-10 sm:w-10 md:hidden"
           />
         ) : (
           <button
@@ -236,7 +234,7 @@ function Navbar() {
             aria-controls="dwello-mobile-menu"
             disabled={loggingOut}
             className="
-              flex h-10 w-10 items-center justify-center
+              flex h-9 w-9 items-center justify-center sm:h-10 sm:w-10
               rounded-lg border border-border text-ink
               transition-colors duration-200
               hover:border-brand/30 hover:bg-brand-light hover:text-brand
@@ -254,7 +252,7 @@ function Navbar() {
                 transition={{ duration: 0.15 }}
                 className="flex"
               >
-                {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+                {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
               </motion.span>
             </AnimatePresence>
           </button>
@@ -278,7 +276,7 @@ function Navbar() {
               exit={{ y: -6 }}
               transition={{ duration: 0.18 }}
               aria-label="Mobile navigation"
-              className="mx-auto flex max-w-[1280px] flex-col px-5 py-4 sm:px-6"
+              className="mx-auto flex max-w-[1280px] flex-col px-4 py-3 sm:px-6 sm:py-4"
             >
               {navigationLinks.map((item) => (
                 <NavLink
@@ -286,8 +284,8 @@ function Navbar() {
                   to={item.to}
                   onClick={closeMobileMenu}
                   className={({ isActive }) => `
-                    rounded-lg px-3 py-3
-                    text-sm font-bold transition-colors duration-200
+                    rounded-lg px-3 py-2.5
+                    text-[13px] font-bold transition-colors duration-200
                     ${
                       isActive
                         ? "bg-brand-light text-brand"
@@ -299,7 +297,7 @@ function Navbar() {
                 </NavLink>
               ))}
 
-              <div className="my-3 border-t border-border" />
+              <div className="my-2 border-t border-border" />
 
               {!isAuthenticated ? (
                 <>
@@ -307,7 +305,7 @@ function Navbar() {
                     to="/login"
                     onClick={closeMobileMenu}
                     className="
-                      rounded-lg px-3 py-3 text-sm font-bold
+                      rounded-lg px-3 py-2.5 text-[13px] font-bold
                       text-ink-secondary transition-colors
                       hover:bg-surface-muted hover:text-brand
                     "
@@ -319,9 +317,9 @@ function Navbar() {
                     to="/register"
                     onClick={closeMobileMenu}
                     className="
-                      mt-2 flex items-center justify-center gap-2
-                      rounded-lg bg-brand px-4 py-3
-                      text-sm font-extrabold text-white
+                      mt-1.5 flex items-center justify-center gap-2
+                      rounded-lg bg-brand px-4 py-2.5
+                      text-[13px] font-extrabold text-white
                       transition-colors duration-200
                       hover:bg-brand-dark
                     "
@@ -336,13 +334,13 @@ function Navbar() {
                     to="/profile"
                     onClick={closeMobileMenu}
                     className="
-                      flex items-center gap-3 rounded-lg px-3 py-3
-                      text-sm font-bold text-ink-secondary
+                      flex items-center gap-2.5 rounded-lg px-3 py-2.5
+                      text-[13px] font-bold text-ink-secondary
                       transition-colors hover:bg-surface-muted hover:text-brand
                     "
                   >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-light text-brand">
-                      <UserRound size={17} />
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-light text-brand">
+                      <UserRound size={16} />
                     </span>
 
                     <span className="min-w-0 flex-1">
@@ -350,7 +348,7 @@ function Navbar() {
                         {user?.name}
                       </span>
 
-                      <span className="mt-0.5 block text-xs font-medium capitalize text-muted">
+                      <span className="mt-0.5 block text-[11px] font-medium capitalize text-muted">
                         {user?.role} account
                       </span>
                     </span>
@@ -361,8 +359,8 @@ function Navbar() {
                     onClick={handleLogout}
                     disabled={loggingOut}
                     className="
-                      mt-2 flex w-full items-center gap-2 rounded-lg
-                      px-3 py-3 text-left text-sm font-bold text-danger
+                      mt-1.5 flex w-full items-center gap-2 rounded-lg
+                      px-3 py-2.5 text-left text-[13px] font-bold text-danger
                       transition-colors hover:bg-danger-light
                       disabled:pointer-events-none disabled:opacity-60
                     "
@@ -413,6 +411,12 @@ function Navbar() {
       </AnimatePresence>
     </header>
   );
+}
+
+function Navbar() {
+  const { pathname } = useLocation();
+
+  return <NavbarContent key={pathname} />;
 }
 
 export default Navbar;

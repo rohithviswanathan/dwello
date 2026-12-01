@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { CalendarDays, Clock3, MapPin, MessageSquare } from "lucide-react";
 
 import Button from "../../components/ui/Button";
+import Pagination from "../../components/ui/Pagination";
 import { useEnquiries, type EnquiryStatus } from "../../hooks/EnquiriesContext";
+import useMobileCardPagination from "../../hooks/useMobileCardPagination";
 
 const STATUS_STYLES: Record<
   EnquiryStatus,
@@ -60,6 +62,10 @@ export default function MyEnquiriesPage() {
       ),
     [enquiries],
   );
+  const {
+    visibleItems: visibleEnquiries,
+    pagination: enquiriesPagination,
+  } = useMobileCardPagination(sortedEnquiries);
 
   const pendingCount = enquiries.filter(
     (enquiry) => enquiry.status === "pending",
@@ -69,16 +75,16 @@ export default function MyEnquiriesPage() {
 
   return (
     <main className="min-h-screen bg-canvas">
-      <div className="mx-auto max-w-[1280px] px-4 py-7 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 sm:py-7 lg:px-8">
         {/* Page heading */}
-        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-brand">
+        <div className="mb-7 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:items-end sm:text-left">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+            <div className="mb-2 flex items-center justify-center gap-2 text-sm font-semibold text-brand sm:justify-start">
               <MessageSquare size={17} />
               Tenant dashboard
             </div>
 
-            <h1 className="font-display text-3xl font-semibold text-ink sm:text-4xl">
+            <h1 className="font-display text-xl font-semibold text-ink sm:text-4xl">
               My enquiries
             </h1>
 
@@ -87,13 +93,13 @@ export default function MyEnquiriesPage() {
             </p>
           </div>
 
-          <Link to="/properties">
-            <Button size="sm">Explore properties</Button>
+          <Link to="/properties" className="w-full sm:w-auto">
+            <Button size="sm" className="max-sm:w-full">Explore properties</Button>
           </Link>
         </div>
 
         {/* Summary */}
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-white p-4 shadow-soft">
             <p className="text-sm text-muted">Total enquiries</p>
             <p className="mt-1 text-2xl font-bold text-ink">
@@ -108,7 +114,7 @@ export default function MyEnquiriesPage() {
             </p>
           </div>
 
-          <div className="col-span-2 rounded-xl border border-border bg-white p-4 shadow-soft sm:col-span-1">
+          <div className="col-span-1 rounded-xl border border-border bg-white p-4 shadow-soft sm:col-span-1">
             <p className="text-sm text-muted">Other statuses</p>
             <p className="mt-1 text-2xl font-bold text-ink">
               {otherStatusCount}
@@ -142,7 +148,7 @@ export default function MyEnquiriesPage() {
         {/* Enquiry list */}
         {!isLoading && !error && sortedEnquiries.length > 0 && (
           <div className="space-y-4">
-            {sortedEnquiries.map((enquiry) => {
+            {visibleEnquiries.map((enquiry) => {
               const status = STATUS_STYLES[enquiry.status];
               const property = enquiry.property;
 
@@ -238,6 +244,11 @@ export default function MyEnquiriesPage() {
                 </article>
               );
             })}
+            {enquiriesPagination && (
+              <div className="flex justify-center pt-2">
+                <Pagination {...enquiriesPagination} />
+              </div>
+            )}
           </div>
         )}
 

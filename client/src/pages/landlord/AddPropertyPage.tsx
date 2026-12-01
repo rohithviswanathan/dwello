@@ -111,6 +111,8 @@ interface FormErrors {
   images?: string;
 }
 
+type SubmissionStage = "saving" | "uploading" | "publishing" | "refreshing";
+
 // ======================================================
 // COMPONENT
 // ======================================================
@@ -130,6 +132,11 @@ function AddPropertyPage() {
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submissionStatus, setSubmissionStatus] = useState<
+    "draft" | "available"
+  >("available");
+  const [submissionStage, setSubmissionStage] =
+    useState<SubmissionStage>("saving");
 
   // Retain the created property ID if image upload or publishing fails.
   // This prevents duplicate property creation on retry.
@@ -147,12 +154,28 @@ function AddPropertyPage() {
   useEffect(() => {
     const urls = selectedImages.map((file) => URL.createObjectURL(file));
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Keep blob preview URLs in sync with selected files.
     setPreviewUrls(urls);
 
     return () => {
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, [selectedImages]);
+
+  useEffect(() => {
+    if (!isSubmitting) {
+      return;
+    }
+
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", warnBeforeUnload);
+
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [isSubmitting]);
 
   // ----------------------------------------------------
   // FORM FIELD UPDATES
@@ -354,6 +377,8 @@ function AddPropertyPage() {
     }
 
     setIsSubmitting(true);
+    setSubmissionStatus(status);
+    setSubmissionStage("saving");
     setSubmitError("");
 
     try {
@@ -396,16 +421,19 @@ function AddPropertyPage() {
 
       // STEP 2: Upload images after property creation.
       if (!imagesUploaded && selectedImages.length > 0) {
+        setSubmissionStage("uploading");
         await uploadPropertyImages(propertyId, selectedImages);
         setImagesUploaded(true);
       }
 
       // STEP 3: Publish only after image uploads succeed.
       if (status === "available") {
+        setSubmissionStage("publishing");
         await updateListingStatus(propertyId, "available");
       }
 
       // STEP 4: Refresh landlord listings to synchronize the latest property data.
+      setSubmissionStage("refreshing");
       try {
         await refreshMyListings();
       } catch (refreshError) {
@@ -483,14 +511,14 @@ function AddPropertyPage() {
           Back to listings
         </button>
 
-        <div className="mb-7 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-brand">
+        <div className="mb-7 flex flex-col items-center justify-between gap-3 text-center sm:flex-row sm:items-end sm:text-left">
+          <div className="max-sm:flex max-sm:flex-col max-sm:items-center">
+            <div className="mb-2 flex items-center justify-center gap-2 text-xs font-extrabold uppercase tracking-[0.14em] text-brand sm:justify-start">
               <Home size={15} />
               Landlord workspace
             </div>
 
-            <h1 className="font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+            <h1 className="font-display text-xl font-semibold tracking-tight text-ink sm:text-4xl">
               Add a property
             </h1>
 
@@ -500,7 +528,7 @@ function AddPropertyPage() {
             </p>
           </div>
 
-          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-semibold text-muted">
+          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-white px-3.5 py-2 text-xs font-semibold text-muted max-sm:self-center">
             <span className="h-2 w-2 rounded-full bg-success" />
             Changes are saved to your account
           </div>
@@ -520,7 +548,7 @@ function AddPropertyPage() {
             <div className="space-y-5">
               {/* BASIC INFORMATION */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Home size={19} />
                   </div>
@@ -579,7 +607,7 @@ function AddPropertyPage() {
                       }
                     />
 
-                    <div className="mt-1.5 flex justify-between gap-3">
+                    <div className="mt-1.5 flex justify-between gap-3 max-sm:flex-col">
                       {errors.description ? (
                         <p className="text-xs font-semibold text-danger">
                           {errors.description}
@@ -643,7 +671,7 @@ function AddPropertyPage() {
 
               {/* PROPERTY LOCATION */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <MapPin size={19} />
                   </div>
@@ -767,7 +795,7 @@ function AddPropertyPage() {
 
               {/* PROPERTY DETAILS */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <Ruler size={19} />
                   </div>
@@ -975,7 +1003,7 @@ function AddPropertyPage() {
 
               {/* PROPERTY IMAGES */}
               <section className="rounded-2xl border border-border bg-white p-5 shadow-soft sm:p-6">
-                <div className="mb-5 flex items-start gap-3">
+                <div className="mb-5 flex items-start gap-3 max-sm:flex-col max-sm:items-center max-sm:text-center">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
                     <ImageIcon size={19} />
                   </div>
@@ -1214,6 +1242,49 @@ function AddPropertyPage() {
           </div>
         </form>
       </div>
+
+      {isSubmitting && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-ink/45 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="property-submit-title"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white px-6 py-8 text-center shadow-hover">
+            <div className="mx-auto mb-5 h-12 w-12 animate-spin rounded-full border-4 border-brand/20 border-t-brand" />
+
+            <h2
+              id="property-submit-title"
+              className="text-lg font-extrabold text-ink"
+            >
+              {submissionStatus === "available"
+                ? "Publishing your property"
+                : "Saving your draft"}
+            </h2>
+
+            <p
+              role="status"
+              aria-live="polite"
+              className="mt-2 text-sm leading-6 text-muted"
+            >
+              {submissionStage === "saving" &&
+                "Saving your property details..."}
+              {submissionStage === "uploading" &&
+                `Uploading ${selectedImages.length} ${
+                  selectedImages.length === 1 ? "photo" : "photos"
+                }...`}
+              {submissionStage === "publishing" &&
+                "Making your property visible to tenants..."}
+              {submissionStage === "refreshing" && "Finishing up..."}
+            </p>
+
+            <p className="mt-4 text-xs leading-5 text-muted">
+              Please keep this page open. Uploading large photos can take a
+              little while.
+            </p>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
