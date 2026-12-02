@@ -10,12 +10,17 @@ import {
   publishProperty,
   archiveProperty,
   unarchiveProperty,
-  uploadPropertyImagesController,
   getPropertyImagesController,
   deletePropertyImageController,
   setPrimaryPropertyImageController,
   reorderPropertyImagesController,
 } from "../controllers/property.controller";
+
+import {
+  createPropertyImageSignaturesController,
+  finalizePropertyImageUploadsController,
+  cleanupDirectPropertyImageUploadsController,
+} from "../controllers/property-image-upload.controller";
 
 import {
   authenticate,
@@ -24,8 +29,6 @@ import {
 } from "../middleware/auth.middleware";
 
 import { UserRole } from "../generated/prisma/enums";
-import { uploadPropertyImages } from "../middleware/upload.middleware";
-import { validatePropertyImages } from "../middleware/image-validation.middleware";
 import { validateUuidParams } from "../middleware/validate-uuid.middleware";
 
 const router = Router();
@@ -44,15 +47,31 @@ router.get(
   getMyProperties,
 );
 
-// Upload property images
+// Generate signed Cloudinary upload signatures
 router.post(
-  "/:propertyId/images",
+  "/:propertyId/images/signatures",
   authenticate,
   requireRole(UserRole.LANDLORD),
   validateUuidParams("propertyId"),
-  uploadPropertyImages,
-  validatePropertyImages,
-  uploadPropertyImagesController,
+  createPropertyImageSignaturesController,
+);
+
+// Finalize direct Cloudinary uploads and save image records
+router.post(
+  "/:propertyId/images/complete",
+  authenticate,
+  requireRole(UserRole.LANDLORD),
+  validateUuidParams("propertyId"),
+  finalizePropertyImageUploadsController,
+);
+
+// Clean up uploaded Cloudinary assets if the upload process fails
+router.post(
+  "/:propertyId/images/cleanup",
+  authenticate,
+  requireRole(UserRole.LANDLORD),
+  validateUuidParams("propertyId"),
+  cleanupDirectPropertyImageUploadsController,
 );
 
 // Publish property

@@ -136,6 +136,35 @@ interface UploadImagesResponse {
   data: PropertyImage[];
 }
 
+interface CloudinaryUploadSignature {
+  cloudName: string;
+  apiKey: string;
+  timestamp: number;
+  publicId: string;
+  signature: string;
+  uploadUrl: string;
+}
+
+interface UploadSignaturesResponse {
+  success: boolean;
+  data: CloudinaryUploadSignature[];
+}
+
+interface CloudinaryUploadResponse {
+  public_id?: string;
+  error?: {
+    message?: string;
+  };
+}
+
+const MAX_PROPERTY_IMAGE_SIZE = 10 * 1024 * 1024;
+
+const ALLOWED_PROPERTY_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
 // ======================================================
 // PROPERTY CRUD
 // ======================================================
@@ -260,6 +289,10 @@ export async function getPropertyImages(
   return response.data.data;
 }
 
+// ======================================================
+// DIRECT CLOUDINARY IMAGE UPLOAD
+// ======================================================
+
 export async function uploadPropertyImages(
   propertyId: string,
   files: File[],
@@ -268,28 +301,125 @@ export async function uploadPropertyImages(
     return [];
   }
 
-  const formData = new FormData();
+  if (files.length > 10) {
+    throw new Error("A maximum of 10 images can be uploaded at once.");
+  }
 
-  files.forEach((file) => {
-    formData.append("images", file);
-  });
+  // Validate selected files before requesting signatures.
+  for (const file of files) {
+    if (!ALLOWED_PROPERTY_IMAGE_TYPES.has(file.type)) {
+      throw new Error(
+        `${file.name}: Only JPEG, PNG and WebP images are allowed.`,
+      );
+    }
 
-  const response = await api.post<UploadImagesResponse>(
-    `/properties/${propertyId}/images`,
-    formData,
+    if (file.size <= 0 || file.size > MAX_PROPERTY_IMAGE_SIZE) {
+      throw new Error(`${file.name}: Image size must not exceed 10 MB.`);
+    }
+  }
+
+  // Step 1: Request signed upload details from our backend.
+  const signatureResponse = await api.post<UploadSignaturesResponse>(
+    `/properties/${propertyId}/images/signatures`,
     {
-      headers: {
-        "Content-Type": undefined,
-      },
+      count: files.length,
     },
   );
 
-  if (!Array.isArray(response.data.data)) {
-    throw new Error("Invalid image upload response from server.");
+  const signatures = signatureResponse.data.data;
+
+  if (!Array.isArray(signatures) || signatures.length !== files.length) {
+    throw new Error("Invalid image upload signatures received from server.");
   }
 
-  return response.data.data;
+  const uploadedPublicIds: string[] = [];
+
+  try {
+    // Step 2: Upload each file directly to Cloudinary.
+    // Sequential uploads let us track every successfully uploaded asset
+    // so that partial uploads can be cleaned up if a later upload fails.
+    for (let index = 0; index < files.length; index++) {
+      const file = files[index];
+      const signature = signatures[index];
+
+      const formData = new FormData();
+
+      formData.append("file", file);
+      formData.append("api_key", signature.apiKey);
+      formData.append("timestamp", String(signature.timestamp));
+      formData.append("public_id", signature.publicId);
+      formData.append("overwrite", "false");
+      formData.append("signature", signature.signature);
+
+      const uploadResponse = await fetch(signature.uploadUrl, {
+        method: "POST",
+        body: formData,
+      });
+
+      let uploadData: CloudinaryUploadResponse;
+
+      try {
+        uploadData = (await uploadResponse.json()) as CloudinaryUploadResponse;
+      } catch {
+        throw new Error(
+          `Cloudinary returned an invalid response while uploading ${file.name}.`,
+        );
+      }
+
+      if (!uploadResponse.ok) {
+        throw new Error(
+          uploadData.error?.message ||
+            `Unable to upload ${file.name} to Cloudinary.`,
+        );
+      }
+
+      // Track the signed asset ID so it can be cleaned up if needed.
+      uploadedPublicIds.push(signature.publicId);
+
+      if (uploadData.public_id !== signature.publicId) {
+        throw new Error(
+          `Cloudinary returned an unexpected image reference for ${file.name}.`,
+        );
+      }
+    }
+
+    // Step 3: Ask the backend to verify the uploaded assets
+    // and save their metadata in Neon.
+    const finalizeResponse = await api.post<UploadImagesResponse>(
+      `/properties/${propertyId}/images/complete`,
+      {
+        publicIds: uploadedPublicIds,
+      },
+    );
+
+    if (!Array.isArray(finalizeResponse.data.data)) {
+      throw new Error("Invalid image upload response from server.");
+    }
+
+    return finalizeResponse.data.data;
+  } catch (error) {
+    // Step 4: Best-effort cleanup of assets that were uploaded
+    // but not successfully finalized.
+    if (uploadedPublicIds.length > 0) {
+      try {
+        await api.post(`/properties/${propertyId}/images/cleanup`, {
+          publicIds: uploadedPublicIds,
+        });
+      } catch (cleanupError) {
+        console.error(
+          "Unable to clean up unfinalized Cloudinary uploads:",
+          cleanupError,
+        );
+      }
+    }
+
+    throw error;
+  }
 }
+
+// ======================================================
+// DELETE PROPERTY IMAGE
+// ======================================================
 
 export async function deletePropertyImage(
   propertyId: string,
@@ -297,6 +427,10 @@ export async function deletePropertyImage(
 ): Promise<void> {
   await api.delete(`/properties/${propertyId}/images/${imageId}`);
 }
+
+// ======================================================
+// SET PRIMARY PROPERTY IMAGE
+// ======================================================
 
 export async function setPrimaryPropertyImage(
   propertyId: string,
@@ -312,6 +446,10 @@ export async function setPrimaryPropertyImage(
 
   return response.data.data;
 }
+
+// ======================================================
+// REORDER PROPERTY IMAGES
+// ======================================================
 
 export async function reorderPropertyImages(
   propertyId: string,
