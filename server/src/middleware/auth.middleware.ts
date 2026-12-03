@@ -13,14 +13,55 @@ export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
 }
 
+// Extract and validate the Bearer token from the Authorization header.
+const extractBearerToken = (req: Request): string | null => {
+  const authHeader = req.headers.authorization;
+
+  const match = authHeader?.match(/^Bearer\s+(\S+)$/i);
+
+  return match ? match[1] : null;
+};
+
+// Validate the JWT and extract the authenticated user's details.
+const verifyAccessToken = (token: string): AuthenticatedUser | null => {
+  try {
+    const decoded = jwt.verify(token, env.jwtAccessSecret);
+
+    if (typeof decoded === "string") {
+      return null;
+    }
+
+    const payload = decoded as JwtPayload;
+
+    const userId = payload.sub;
+    const role = payload.role;
+
+    if (
+      typeof userId !== "string" ||
+      !userId.trim() ||
+      (role !== UserRole.TENANT && role !== UserRole.LANDLORD)
+    ) {
+      return null;
+    }
+
+    return {
+      id: userId,
+      role,
+    };
+  } catch {
+    return null;
+  }
+};
+
+// Required authentication.
 export const authenticate = (
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction,
 ): void => {
-  const authHeader = req.headers.authorization;
+  const token = extractBearerToken(req);
 
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  if (!token) {
     res.status(401).json({
       success: false,
       message: "Authentication token is required.",
@@ -29,50 +70,9 @@ export const authenticate = (
     return;
   }
 
-  const token = authHeader.split(" ")[1];
+  const user = verifyAccessToken(token);
 
-  if (!token) {
-    res.status(401).json({
-      success: false,
-      message: "Authentication token is missing.",
-    });
-
-    return;
-  }
-
-  try {
-    const decoded = jwt.verify(token, env.jwtAccessSecret);
-
-    if (typeof decoded === "string") {
-      res.status(401).json({
-        success: false,
-        message: "Invalid authentication token.",
-      });
-
-      return;
-    }
-
-    const payload = decoded as JwtPayload;
-
-    const userId = payload.sub;
-    const role = payload.role;
-
-    if (!userId || (role !== UserRole.TENANT && role !== UserRole.LANDLORD)) {
-      res.status(401).json({
-        success: false,
-        message: "Invalid authentication token payload.",
-      });
-
-      return;
-    }
-
-    req.user = {
-      id: userId,
-      role,
-    };
-
-    next();
-  } catch {
+  if (!user) {
     res.status(401).json({
       success: false,
       message: "Invalid or expired authentication token.",
@@ -80,8 +80,13 @@ export const authenticate = (
 
     return;
   }
+
+  req.user = user;
+
+  next();
 };
 
+// Role-based authorization.
 export const requireRole = (...roles: UserRole[]) => {
   return (
     req: AuthenticatedRequest,
@@ -110,6 +115,8 @@ export const requireRole = (...roles: UserRole[]) => {
   };
 };
 
+// Optional authentication.
+// Requests without a token continue as unauthenticated visitors.
 export const optionalAuthenticate = (
   req: AuthenticatedRequest,
   res: Response,
@@ -117,13 +124,14 @@ export const optionalAuthenticate = (
 ): void => {
   const authHeader = req.headers.authorization;
 
-  // No token: continue as an unauthenticated visitor.
   if (!authHeader) {
     next();
     return;
   }
 
-  if (!authHeader.startsWith("Bearer ")) {
+  const token = extractBearerToken(req);
+
+  if (!token) {
     res.status(401).json({
       success: false,
       message: "Invalid authorization header.",
@@ -132,53 +140,18 @@ export const optionalAuthenticate = (
     return;
   }
 
-  const token = authHeader.split(" ")[1];
+  const user = verifyAccessToken(token);
 
-  if (!token) {
+  if (!user) {
     res.status(401).json({
       success: false,
-      message: "Authentication token is missing.",
+      message: "Invalid or expired authentication token.",
     });
 
     return;
   }
 
-  try {
-    const decoded = jwt.verify(token, env.jwtAccessSecret);
+  req.user = user;
 
-    if (typeof decoded === "string") {
-      res.status(401).json({
-        success: false,
-        message: "Invalid authentication token.",
-      });
-
-      return;
-    }
-
-    const payload = decoded as JwtPayload;
-
-    const userId = payload.sub;
-    const role = payload.role;
-
-    if (!userId || (role !== UserRole.TENANT && role !== UserRole.LANDLORD)) {
-      res.status(401).json({
-        success: false,
-        message: "Invalid authentication token payload.",
-      });
-
-      return;
-    }
-
-    req.user = {
-      id: userId,
-      role,
-    };
-
-    next();
-  } catch {
-    res.status(401).json({
-      success: false,
-      message: "Invalid or expired authentication token.",
-    });
-  }
+  next();
 };

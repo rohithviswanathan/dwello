@@ -16,7 +16,7 @@ const router = Router();
 
 router.post("/register", authRateLimit, registerUser);
 router.post("/login", authRateLimit, loginUser);
-router.post("/refresh", refreshAccessToken);
+router.post("/refresh", authRateLimit, refreshAccessToken);
 router.post("/logout", logoutUser);
 
 // Protected route

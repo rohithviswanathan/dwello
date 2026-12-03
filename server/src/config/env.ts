@@ -50,8 +50,8 @@ try {
 // JWT access token
 const jwtAccessSecret = process.env.JWT_ACCESS_SECRET;
 
-if (!jwtAccessSecret || !jwtAccessSecret.trim()) {
-  throw new Error("JWT_ACCESS_SECRET is not configured.");
+if (!jwtAccessSecret || jwtAccessSecret.length < 32) {
+  throw new Error("JWT_ACCESS_SECRET must contain at least 32 characters.");
 }
 
 const jwtAccessExpiresIn = process.env.JWT_ACCESS_EXPIRES_IN || "15m";
