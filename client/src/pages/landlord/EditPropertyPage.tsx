@@ -118,8 +118,12 @@ function EditPropertyPage() {
   const navigate = useNavigate();
   const { listingId } = useParams();
 
-  const { getListingById, updateListing, refreshMyListings, isLoading } =
-    useListings();
+  const {
+    getListingById,
+    updateListing,
+    updateListingImages,
+    isLoading,
+  } = useListings();
 
   const listing = getListingById(listingId ?? "");
 
@@ -129,6 +133,9 @@ function EditPropertyPage() {
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [saveStage, setSaveStage] = useState<"details" | "images" | null>(
+    null,
+  );
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [submitError, setSubmitError] = useState("");
   const initializedListingId = useRef<string | null>(null);
@@ -298,6 +305,7 @@ function EditPropertyPage() {
     if (!listing || isSubmitting || !validateForm()) return;
 
     setIsSubmitting(true);
+    setSaveStage("details");
     setSubmitError("");
 
     try {
@@ -322,11 +330,13 @@ function EditPropertyPage() {
 
       // Upload new images separately. Existing images are preserved.
       if (selectedImages.length > 0) {
-        await uploadPropertyImages(listing.id, selectedImages);
+        setSaveStage("images");
+        const uploadedImages = await uploadPropertyImages(
+          listing.id,
+          selectedImages,
+        );
+        updateListingImages(listing.id, uploadedImages);
       }
-
-      // Refresh listing data after the update and image upload.
-      await refreshMyListings();
 
       navigate("/landlord/listings", {
         state: {
@@ -342,6 +352,7 @@ function EditPropertyPage() {
           : "Unable to save your changes. Please try again.",
       );
 
+      setSaveStage(null);
       setIsSubmitting(false);
     }
   };
@@ -1109,7 +1120,11 @@ function EditPropertyPage() {
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-brand-dark hover:shadow-md active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:bg-brand"
                 >
                   <Save size={17} />
-                  {isSubmitting ? "Saving changes..." : "Save changes"}
+                  {isSubmitting
+                    ? saveStage === "images"
+                      ? "Uploading images..."
+                      : "Saving changes..."
+                    : "Save changes"}
                 </button>
 
                 <button
@@ -1125,6 +1140,41 @@ function EditPropertyPage() {
           </div>
         </form>
       </div>
+
+      {isSubmitting && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-ink/50 px-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="property-save-title"
+          aria-describedby="property-save-description"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-7 text-center shadow-2xl">
+            <span
+              aria-hidden="true"
+              className="mx-auto mb-4 block h-9 w-9 animate-spin rounded-full border-4 border-brand/20 border-t-brand"
+            />
+            <h2
+              id="property-save-title"
+              className="text-lg font-extrabold text-ink"
+            >
+              {saveStage === "images"
+                ? "Uploading property images"
+                : "Saving property"}
+            </h2>
+            <p
+              id="property-save-description"
+              className="mt-2 text-sm leading-6 text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {saveStage === "images"
+                ? "Your details are saved. Please wait while the selected images finish uploading."
+                : "Please wait while your property details are being saved."}
+            </p>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
