@@ -9,6 +9,168 @@
 
 @import "tailwindcss";
 
+/* Landing page layout guardrails. These explicit rules keep the hero and
+   listing cards structured even when optional utility styles are unavailable. */
+.dwello-landing {
+  width: 100%;
+  min-width: 0;
+}
+
+.dwello-landing .landing-cta-title {
+  color: #fff;
+}
+
+.dwello-landing *,
+.dwello-landing *::before,
+.dwello-landing *::after {
+  box-sizing: border-box;
+}
+
+.landing-hero-inner {
+  width: min(100%, 1320px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: 2rem;
+}
+
+.landing-hero-inner > * {
+  min-width: 0;
+}
+
+.landing-collage {
+  width: 100%;
+  min-width: 0;
+  height: 525px;
+  position: relative;
+}
+
+.landing-photo-main,
+.landing-photo-small,
+.landing-photo-top,
+.landing-float-card,
+.landing-photo-ring {
+  position: absolute;
+}
+
+.landing-photo-main {
+  inset: 8px 0 auto auto;
+  width: 78%;
+  height: 83%;
+  overflow: hidden;
+  border-radius: 42px;
+}
+
+.landing-photo-small {
+  bottom: 0;
+  left: 0;
+  width: 46%;
+  height: 45%;
+  overflow: hidden;
+  border: 9px solid #f7f5f1;
+  border-radius: 34px;
+}
+
+.landing-photo-top {
+  top: 0;
+  right: 1%;
+  width: 30%;
+  height: 25%;
+  overflow: hidden;
+  border: 8px solid #f7f5f1;
+  border-radius: 28px;
+}
+
+.landing-float-card {
+  right: -12px;
+  bottom: 12%;
+  z-index: 2;
+}
+
+.landing-photo-ring {
+  top: 11%;
+  left: 4%;
+  z-index: -1;
+  width: 128px;
+  height: 128px;
+}
+
+.landing-collage img,
+.landing-listing-grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.landing-search {
+  display: flex;
+  align-items: center;
+}
+
+.landing-listing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.landing-listing-grid > article {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .landing-hero-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+
+  .landing-hero-inner > :first-child {
+    max-width: 700px;
+  }
+
+  .landing-collage {
+    max-width: 650px;
+    height: 490px;
+  }
+
+  .landing-listing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .landing-collage {
+    height: 390px;
+  }
+
+  .landing-photo-main {
+    border-radius: 30px;
+  }
+
+  .landing-photo-small {
+    border-width: 7px;
+    border-radius: 25px;
+  }
+
+  .landing-photo-top {
+    border-width: 6px;
+    border-radius: 20px;
+  }
+
+  .landing-float-card {
+    right: 0;
+  }
+
+  .landing-listing-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-search {
+    align-items: stretch;
+  }
+}
+
 /* =========================================================
    1. DESIGN TOKENS
 ========================================================= */
