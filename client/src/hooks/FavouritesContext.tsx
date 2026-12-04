@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { useAuth } from "./AuthContext";
+import { useListings, type Listing } from "./ListingsContext";
 
 import {
   getMyFavorites,
@@ -53,8 +54,32 @@ function getErrorMessage(error: unknown): string {
   return "Something went wrong while updating favorites.";
 }
 
+function mapListingToFavoriteProperty(listing: Listing): FavoriteProperty {
+  return {
+    id: listing.id,
+    title: listing.title,
+    description: listing.description,
+    address: listing.location,
+    city: listing.city,
+    state: listing.state,
+    pincode: listing.pincode,
+    rent: listing.rent,
+    deposit: listing.deposit,
+    bedrooms: listing.bedrooms,
+    bathrooms: listing.bathrooms,
+    areaSqFt: listing.area,
+    propertyType: listing.propertyType,
+    furnishing: listing.furnishing,
+    status: "PUBLISHED",
+    images: listing.images,
+    landlord: listing.landlord,
+    _count: listing._count,
+  };
+}
+
 export function FavoritesProvider({ children }: FavoritesProviderProps) {
   const { user, isLoading: authLoading } = useAuth();
+  const { getListingById } = useListings();
 
   const [favoriteProperties, setFavoriteProperties] = useState<
     FavoriteProperty[]
@@ -146,38 +171,68 @@ export function FavoritesProvider({ children }: FavoritesProviderProps) {
       setError(null);
 
       const currentlyFavorite = favoriteIds.includes(propertyId);
+      const cachedFavorite =
+        favoriteProperties.find((property) => property.id === propertyId) ??
+        (() => {
+          const listing = getListingById(propertyId);
+          return listing ? mapListingToFavoriteProperty(listing) : undefined;
+        })();
+
+      if (currentlyFavorite) {
+        setFavoriteProperties((current) =>
+          current.filter((property) => property.id !== propertyId),
+        );
+      } else if (cachedFavorite) {
+        setFavoriteProperties((current) =>
+          current.some((property) => property.id === propertyId)
+            ? current
+            : [cachedFavorite, ...current],
+        );
+      }
 
       try {
         if (currentlyFavorite) {
           await apiRemoveFavorite(propertyId);
-
-          setFavoriteProperties((current) =>
-            current.filter((property) => property.id !== propertyId),
-          );
         } else {
           await apiAddFavorite(propertyId);
-          await refreshFavorites();
+
+          if (!cachedFavorite) {
+            await refreshFavorites();
+          }
         }
       } catch (err) {
-        setError(getErrorMessage(err));
-
         const status =
           typeof err === "object" && err !== null && "response" in err
             ? (err as { response?: { status?: number } }).response?.status
             : undefined;
 
-        if (status === 404 || status === 409) {
-          try {
-            await refreshFavorites();
-          } catch {
-            // Keep the original mutation error.
-          }
+        if (
+          (currentlyFavorite && status === 404) ||
+          (!currentlyFavorite && status === 409)
+        ) {
+          return;
         }
+
+        setFavoriteProperties((current) => {
+          if (!currentlyFavorite) {
+            return current.filter((property) => property.id !== propertyId);
+          }
+
+          if (
+            !cachedFavorite ||
+            current.some((property) => property.id === propertyId)
+          ) {
+            return current;
+          }
+
+          return [cachedFavorite, ...current];
+        });
+        setError(getErrorMessage(err));
       } finally {
         inFlightRequests.current.delete(propertyId);
       }
     },
-    [favoriteIds, isTenant, refreshFavorites],
+    [favoriteIds, favoriteProperties, getListingById, isTenant, refreshFavorites],
   );
 
   const removeFavorite = useCallback(
@@ -188,32 +243,42 @@ export function FavoritesProvider({ children }: FavoritesProviderProps) {
       inFlightRequests.current.add(propertyId);
       setError(null);
 
+      const favorite =
+        favoriteProperties.find((property) => property.id === propertyId) ??
+        (() => {
+          const listing = getListingById(propertyId);
+          return listing ? mapListingToFavoriteProperty(listing) : undefined;
+        })();
+
+      setFavoriteProperties((current) =>
+        current.filter((property) => property.id !== propertyId),
+      );
+
       try {
         await apiRemoveFavorite(propertyId);
-
-        setFavoriteProperties((current) =>
-          current.filter((property) => property.id !== propertyId),
-        );
       } catch (err) {
-        setError(getErrorMessage(err));
-
         const status =
           typeof err === "object" && err !== null && "response" in err
             ? (err as { response?: { status?: number } }).response?.status
             : undefined;
 
         if (status === 404) {
-          try {
-            await refreshFavorites();
-          } catch {
-            // Keep the original mutation error.
-          }
+          return;
         }
+
+        if (favorite) {
+          setFavoriteProperties((current) =>
+            current.some((property) => property.id === propertyId)
+              ? current
+              : [favorite, ...current],
+          );
+        }
+        setError(getErrorMessage(err));
       } finally {
         inFlightRequests.current.delete(propertyId);
       }
     },
-    [isTenant, refreshFavorites],
+    [favoriteProperties, getListingById, isTenant],
   );
 
   const clearFavorites = useCallback(async () => {
