@@ -337,7 +337,7 @@ function EnquiryDetailsModal({
     <AnimatePresence>
       {enquiry && (
         <motion.div
-          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-ink/55 p-3 backdrop-blur-[3px] sm:p-5"
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-ink/55 p-4 backdrop-blur-[3px] sm:p-6"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -355,7 +355,7 @@ function EnquiryDetailsModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.2 }}
-            className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100vh-3rem)]"
           >
             {/* Modal header */}
             <div className="flex items-start justify-between border-b border-border px-5 py-4 sm:px-6">
@@ -383,7 +383,7 @@ function EnquiryDetailsModal({
               </button>
             </div>
 
-            <div className="max-h-[70vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5 sm:p-7">
               {/* Tenant */}
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-light text-sm font-extrabold text-brand">
@@ -428,7 +428,7 @@ function EnquiryDetailsModal({
                   <img
                     src={enquiry.propertyImage}
                     alt={enquiry.propertyTitle || "Property"}
-                    className="h-40 w-full object-cover"
+                    className="h-48 w-full object-cover sm:h-56"
                   />
                 )}
 
@@ -482,7 +482,7 @@ function EnquiryDetailsModal({
             </div>
 
             {/* Modal actions */}
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border bg-canvas/50 px-5 py-4 sm:px-6">
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-canvas/50 px-5 py-4 sm:px-6">
               {enquiry.status === "pending" && (
                 <>
                   <Button
