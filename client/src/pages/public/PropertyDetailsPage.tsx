@@ -25,7 +25,7 @@ export default function PropertyDetailsPage() {
   const { propertyId } = useParams();
   const navigate = useNavigate();
 
-  const { getListingById } = useListings();
+  const { getListingById, isLoading } = useListings();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { addEnquiry } = useEnquiries();
   const { user } = useAuth();
@@ -121,6 +121,26 @@ export default function PropertyDetailsPage() {
 
   if (isLandlord) {
     return <Navigate to="/landlord/dashboard" replace />;
+  }
+
+  if (isLoading) {
+    return (
+      <main
+        className="flex min-h-[65vh] items-center justify-center bg-canvas px-5"
+        role="status"
+        aria-live="polite"
+      >
+        <div className="flex flex-col items-center gap-4 text-center">
+          <span
+            aria-hidden="true"
+            className="h-8 w-8 animate-spin rounded-full border-4 border-brand/20 border-t-brand"
+          />
+          <p className="text-sm font-medium text-muted">
+            Loading property details...
+          </p>
+        </div>
+      </main>
+    );
   }
 
   if (!property || property.status !== "available") {
