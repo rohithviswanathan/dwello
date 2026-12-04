@@ -56,5 +56,5 @@ export const deletePropertyImage = async (
     invalidate: true,
   });
 
-  return result.result === "ok";
+  return result.result === "ok" || result.result === "not found";
 };
