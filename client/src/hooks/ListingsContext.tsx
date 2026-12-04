@@ -72,6 +72,7 @@ interface ListingsContextType {
   updateListingStatus: (id: string, status: ListingStatus) => Promise<Listing>;
 
   deleteListing: (id: string) => Promise<void>;
+  updateListingImages: (id: string, images: Property["images"]) => void;
 
   getListingById: (id: string) => Listing | undefined;
 
@@ -392,6 +393,39 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
     setListings((current) => current.filter((item) => item.id !== id));
   }, []);
 
+  const updateListingImages = useCallback(
+    (id: string, images: Property["images"]) => {
+      const appendImages = (listing: Listing): Listing => {
+        const allImages = [...listing.images, ...images].sort(
+          (a, b) =>
+            Number(b.isPrimary) - Number(a.isPrimary) ||
+            a.sortOrder - b.sortOrder,
+        );
+        const primaryImage = allImages[0];
+
+        return {
+          ...listing,
+          images: allImages,
+          image: primaryImage?.url ?? "",
+          galleryImages: allImages.map((image) => image.url),
+        };
+      };
+
+      setMyListings((current) =>
+        current.map((listing) =>
+          listing.id === id ? appendImages(listing) : listing,
+        ),
+      );
+
+      setListings((current) =>
+        current.map((listing) =>
+          listing.id === id ? appendImages(listing) : listing,
+        ),
+      );
+    },
+    [],
+  );
+
   // ----------------------------------------------------
   // GET PROPERTY BY ID
   // ----------------------------------------------------
@@ -423,6 +457,7 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
         updateListing,
         updateListingStatus,
         deleteListing,
+        updateListingImages,
 
         getListingById,
 
