@@ -15,6 +15,14 @@ import Button from "../../components/ui/Button";
 import Alert from "../../components/ui/Alert";
 import { useAuth, type UserRole } from "../../hooks/AuthContext";
 
+type RegisterField =
+  | "name"
+  | "email"
+  | "phone"
+  | "password"
+  | "confirmPassword"
+  | "acceptedTerms";
+
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { register } = useAuth();
@@ -31,6 +39,9 @@ export default function RegisterPage() {
 
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<RegisterField, string>>
+  >({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const updateField = (field: keyof typeof formData, value: string) => {
@@ -39,7 +50,14 @@ export default function RegisterPage() {
       [field]: value,
     }));
 
+    setFieldErrors((current) => ({ ...current, [field]: undefined }));
     setError("");
+  };
+
+  const focusField = (field: RegisterField) => {
+    window.requestAnimationFrame(() => {
+      document.getElementById(field)?.focus();
+    });
   };
 
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
@@ -47,32 +65,40 @@ export default function RegisterPage() {
 
     if (isSubmitting) return;
 
+    const nextFieldErrors: Partial<Record<RegisterField, string>> = {};
     if (!formData.name.trim()) {
-      setError("Please enter your full name.");
-      return;
+      nextFieldErrors.name = "Please enter your full name.";
     }
 
     if (!formData.email.trim()) {
-      setError("Please enter your email address.");
-      return;
+      nextFieldErrors.email = "Please enter your email address.";
     }
 
     if (formData.password.length < 8) {
-      setError("Password must contain at least 8 characters.");
-      return;
+      nextFieldErrors.password = "Password must contain at least 8 characters.";
     }
 
     if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match. Please try again.");
-      return;
+      nextFieldErrors.confirmPassword =
+        "Passwords do not match. Please try again.";
     }
 
     if (!acceptedTerms) {
-      setError("Please accept the Terms of Service and Privacy Policy.");
+      nextFieldErrors.acceptedTerms =
+        "Please accept the Terms of Service and Privacy Policy.";
+    }
+
+    setFieldErrors(nextFieldErrors);
+    setError("");
+
+    const firstInvalidField = Object.keys(nextFieldErrors)[0] as
+      | RegisterField
+      | undefined;
+    if (firstInvalidField) {
+      focusField(firstInvalidField);
       return;
     }
 
-    setError("");
     setIsSubmitting(true);
 
     try {
@@ -102,6 +128,24 @@ export default function RegisterPage() {
         message?: string;
       };
 
+      const serverFieldMap: Record<string, RegisterField> = {
+        name: "name",
+        full_name: "name",
+        email: "email",
+        phone: "phone",
+        password: "password",
+        confirm_password: "confirmPassword",
+        confirmpassword: "confirmPassword",
+      };
+      const serverFieldErrors: Partial<Record<RegisterField, string>> = {};
+      apiError.response?.data?.errors?.forEach(({ field, message }) => {
+        const mappedField = serverFieldMap[field.toLowerCase()];
+        if (mappedField) {
+          serverFieldErrors[mappedField] = message;
+        }
+      });
+      setFieldErrors(serverFieldErrors);
+
       setError(
         apiError.response?.data?.errors
           ?.map(({ field, message }) => `${field}: ${message}`)
@@ -110,6 +154,13 @@ export default function RegisterPage() {
           apiError.message ||
           "Unable to create your account. Please try again.",
       );
+
+      const firstInvalidField = Object.keys(serverFieldErrors)[0] as
+        | RegisterField
+        | undefined;
+      if (firstInvalidField) {
+        focusField(firstInvalidField);
+      }
 
       setIsSubmitting(false);
     }
@@ -140,6 +191,7 @@ export default function RegisterPage() {
               type="button"
               onClick={() => {
                 setRole("tenant");
+                setFieldErrors({});
                 setError("");
               }}
               aria-pressed={role === "tenant"}
@@ -175,6 +227,7 @@ export default function RegisterPage() {
               type="button"
               onClick={() => {
                 setRole("landlord");
+                setFieldErrors({});
                 setError("");
               }}
               aria-pressed={role === "landlord"}
@@ -225,8 +278,11 @@ export default function RegisterPage() {
             label="Full name"
             placeholder="Enter your full name"
             leftIcon={<UserRound size={18} />}
+            id="name"
+            name="name"
             value={formData.name}
             onChange={(event) => updateField("name", event.target.value)}
+            error={fieldErrors.name}
             required
           />
 
@@ -235,8 +291,11 @@ export default function RegisterPage() {
             type="email"
             placeholder="you@example.com"
             leftIcon={<Mail size={18} />}
+            id="email"
+            name="email"
             value={formData.email}
             onChange={(event) => updateField("email", event.target.value)}
+            error={fieldErrors.email}
             required
           />
 
@@ -246,8 +305,11 @@ export default function RegisterPage() {
             autoComplete="tel"
             placeholder="+91 8967857835"
             leftIcon={<Phone size={18} />}
+            id="phone"
+            name="phone"
             value={formData.phone}
             onChange={(event) => updateField("phone", event.target.value)}
+            error={fieldErrors.phone}
           />
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -256,8 +318,11 @@ export default function RegisterPage() {
               type="password"
               placeholder="Minimum 8 characters"
               leftIcon={<LockKeyhole size={18} />}
+              id="password"
+              name="password"
               value={formData.password}
               onChange={(event) => updateField("password", event.target.value)}
+              error={fieldErrors.password}
               required
             />
 
@@ -266,10 +331,13 @@ export default function RegisterPage() {
               type="password"
               placeholder="Re-enter password"
               leftIcon={<LockKeyhole size={18} />}
+              id="confirmPassword"
+              name="confirmPassword"
               value={formData.confirmPassword}
               onChange={(event) =>
                 updateField("confirmPassword", event.target.value)
               }
+              error={fieldErrors.confirmPassword}
               required
             />
           </div>
@@ -277,12 +345,21 @@ export default function RegisterPage() {
           {/* Terms */}
           <label className="flex cursor-pointer items-start gap-3">
             <input
+              id="acceptedTerms"
               type="checkbox"
               checked={acceptedTerms}
               onChange={(event) => {
                 setAcceptedTerms(event.target.checked);
+                setFieldErrors((current) => ({
+                  ...current,
+                  acceptedTerms: undefined,
+                }));
                 setError("");
               }}
+              aria-invalid={Boolean(fieldErrors.acceptedTerms)}
+              aria-describedby={
+                fieldErrors.acceptedTerms ? "acceptedTerms-error" : undefined
+              }
               className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-brand"
             />
 
@@ -304,6 +381,16 @@ export default function RegisterPage() {
               .
             </span>
           </label>
+
+          {fieldErrors.acceptedTerms && (
+            <p
+              id="acceptedTerms-error"
+              role="alert"
+              className="text-xs font-medium text-danger"
+            >
+              {fieldErrors.acceptedTerms}
+            </p>
+          )}
 
           <Button
             type="submit"

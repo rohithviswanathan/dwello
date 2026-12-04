@@ -14,6 +14,7 @@ import { motion } from "motion/react";
 
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
+import { ErrorNotificationsProvider } from "./components/ui/ErrorNotifications";
 
 import { FavoritesProvider } from "./hooks/FavouritesContext";
 import { EnquiriesProvider } from "./hooks/EnquiriesContext";
@@ -350,15 +351,17 @@ function AppLayout() {
 function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ListingsProvider>
-          <FavoritesProvider>
-            <EnquiriesProvider>
-              <AppLayout />
-            </EnquiriesProvider>
-          </FavoritesProvider>
-        </ListingsProvider>
-      </AuthProvider>
+      <ErrorNotificationsProvider>
+        <AuthProvider>
+          <ListingsProvider>
+            <FavoritesProvider>
+              <EnquiriesProvider>
+                <AppLayout />
+              </EnquiriesProvider>
+            </FavoritesProvider>
+          </ListingsProvider>
+        </AuthProvider>
+      </ErrorNotificationsProvider>
     </BrowserRouter>
   );
 }
