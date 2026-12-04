@@ -38,9 +38,7 @@ const SavedPropertiesPage = lazy(
 const LandLordDashboardPage = lazy(
   () => import("./pages/landlord/LandLordDashboardPage"),
 );
-const AddPropertyPage = lazy(
-  () => import("./pages/landlord/AddPropertyPage"),
-);
+const AddPropertyPage = lazy(() => import("./pages/landlord/AddPropertyPage"));
 const ManageListingsPage = lazy(
   () => import("./pages/landlord/ManageListingsPage"),
 );
