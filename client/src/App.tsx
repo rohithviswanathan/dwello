@@ -22,6 +22,7 @@ import { ListingsProvider } from "./hooks/ListingsContext";
 import { AuthProvider, useAuth, type UserRole } from "./hooks/AuthContext";
 
 const PropertiesPage = lazy(() => import("./pages/public/PropertiesPage"));
+const LandingPage = lazy(() => import("./pages/public/LandingPage"));
 const PropertyDetailsPage = lazy(
   () => import("./pages/public/PropertyDetailsPage"),
 );
@@ -94,7 +95,7 @@ function HomeRoute() {
     return <Navigate to="/landlord/enquiries" replace />;
   }
 
-  return <PropertiesPage />;
+  return user?.role === "tenant" ? <PropertiesPage /> : <LandingPage />;
 }
 
 // Only guests and tenants can browse public properties.
