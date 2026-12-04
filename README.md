@@ -5,7 +5,7 @@ Dwello is a full-stack rental property marketplace for tenants and landlords. Gu
 ## Features
 
 ### Guest
-- Browse and search published properties.
+- View the public landing page and browse or search published properties.
 - View property details, galleries, amenities, pricing, and location.
 - Register or sign in.
 
