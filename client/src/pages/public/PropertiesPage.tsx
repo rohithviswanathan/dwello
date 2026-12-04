@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { ArrowDownUp, SlidersHorizontal } from "lucide-react";
 
@@ -30,7 +30,10 @@ const DEFAULT_FILTERS: PropertyFilters = {
 type SortOption = "recommended" | "rent-low" | "rent-high" | "area";
 
 export default function PropertiesPage() {
-  const [searchValue, setSearchValue] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchValue, setSearchValue] = useState(
+    () => searchParams.get("search") ?? "",
+  );
 
   const { user } = useAuth();
   const isLandlord = user?.role === "landlord";
@@ -48,6 +51,12 @@ export default function PropertiesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const resultsRef = useRef<HTMLElement>(null);
   const pageSize = isMobile ? MOBILE_PAGE_SIZE : PAGE_SIZE;
+
+  useEffect(() => {
+    const search = searchParams.get("search") ?? "";
+    setSearchValue(search);
+    setCurrentPage(1);
+  }, [searchParams]);
 
   useEffect(() => {
     const mobileBreakpoint = window.matchMedia("(max-width: 639px)");
@@ -188,6 +197,8 @@ export default function PropertiesPage() {
 
   const handleSearchChange = (value: string) => {
     setSearchValue(value);
+    if (value.trim()) setSearchParams({ search: value }, { replace: true });
+    else setSearchParams({}, { replace: true });
     setCurrentPage(1);
   };
 
