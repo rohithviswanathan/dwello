@@ -1,185 +1,100 @@
 # Dwello
 
-Dwello is a full-stack rental-property marketplace for landlords and tenants. It lets guests browse published properties, tenants save listings and send enquiries, and landlords create, manage, publish, archive, and receive enquiries for their properties.
-
-The repository contains a React client and an Express REST API, backed by PostgreSQL through Prisma.
-
-## Table of Contents
-
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [Architecture](#architecture)
-- [User Roles](#user-roles)
-- [Data Model](#data-model)
-- [API Overview](#api-overview)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [Development Commands](#development-commands)
-- [Production Build](#production-build)
-- [Security and Validation](#security-and-validation)
-- [Troubleshooting](#troubleshooting)
+Dwello is a full-stack rental property marketplace for tenants and landlords. Guests can browse published listings, tenants can save properties and send enquiries, and landlords can create, edit, publish, archive, and manage listings and enquiries.
 
 ## Features
 
-### Public
-
-- Browse published rental properties.
-- Filter and search property listings.
-- View property details, galleries, amenities, rent, deposit, and location.
-- Paginate and sort property results.
-- Register or log in through role-aware flows.
+### Guest
+- Browse and search published properties.
+- View property details, galleries, amenities, pricing, and location.
+- Register or sign in.
 
 ### Tenant
-
-- Create a tenant account.
-- Maintain a personal profile and location.
-- Save properties to a favorites list.
-- Submit enquiries to landlords.
-- Review submitted enquiries and their statuses.
-- Change account password.
+- Maintain a profile and location.
+- Save and remove favorite properties.
+- Submit enquiries and review their status.
+- Change the account password.
 
 ### Landlord
-
-- Create rental listings with property details and availability.
-- Upload, reorder, remove, and designate primary property images.
+- Create, edit, publish, archive, unarchive, and delete listings.
 - Save listings as drafts.
-- Publish, archive, or restore listings.
-- Edit and delete owned listings.
-- View enquiries received for owned properties.
-- Accept, reject, or close enquiries.
+- Upload, reorder, remove, and set primary property images.
+- View received enquiries and update their status.
 
-## Technology Stack
+## Technology
 
-### Client
-
-| Technology | Purpose |
+| Area | Stack |
 | --- | --- |
-| React 19 | Component-based user interface |
-| TypeScript | Static typing |
-| Vite 8 | Development server and production bundler |
-| React Router 7 | Route-based navigation and role guards |
-| Tailwind CSS 4 | Utility-first styling |
-| Axios | API requests and access-token refresh handling |
-| Motion | Interface transitions and animation |
-| Lucide React | Icons |
-
-### Server
-
-| Technology | Purpose |
-| --- | --- |
-| Node.js and Express 5 | REST API |
-| TypeScript | Static typing |
-| Prisma 7 | PostgreSQL ORM and migrations |
-| PostgreSQL | Persistent data store |
-| JSON Web Tokens | Access-token authentication |
-| bcryptjs | Password hashing |
-| Zod | Request validation |
-| Multer | Multipart image uploads |
-| Cloudinary | Cloud property-image storage |
-| Helmet and CORS | HTTP security and frontend-origin control |
-| express-rate-limit | Authentication endpoint throttling |
+| Frontend | React 19, TypeScript, Vite, React Router, Tailwind CSS, Axios |
+| Backend | Node.js, Express 5, TypeScript |
+| Database | PostgreSQL, Prisma 7 |
+| Authentication | JWT access tokens, hashed refresh-token sessions, bcryptjs |
+| Images | Cloudinary signed direct uploads |
+| Validation and security | Zod, Helmet, CORS, request limits, and auth rate limiting |
 
 ## Architecture
 
 ```text
-Browser
-  |
-  | HTTP/JSON + cookies
-  v
-React/Vite client (:5173)
-  |
-  | /api requests
-  v
-Express REST API (:5000)
-  |
-  +--> Prisma --> PostgreSQL
-  |
-  +--> Cloudinary --> property images
+React client
+    |
+    | HTTP and credentials
+    v
+Express API
+    |
+    +--> PostgreSQL through Prisma
+    |
+    +--> Cloudinary
 ```
 
-The client keeps the short-lived access token in memory and uses an HTTP-only refresh-token cookie for session restoration and silent token refresh. Axios attaches the access token to API requests and refreshes it after a `401` response when a refresh is appropriate.
+The client stores the short-lived access token in memory and uses an HTTP-only refresh-token cookie. Protected API routes enforce authentication and role checks.
 
-The server separates concerns into routes, controllers, middleware, validators, services, utilities, and configuration. Client-facing routes are mounted below `/api`.
-
-## User Roles
-
-| Role | Access |
-| --- | --- |
-| Guest | Public property browsing and authentication pages |
-| Tenant | Property browsing, favorites, profile, enquiries, and account settings |
-| Landlord | Listing creation and management, image management, and received enquiries |
-
-Frontend routes use authentication and role checks. The API also enforces authentication and role requirements on protected endpoints; the UI is not the only authorization boundary.
-
-## Data Model
-
-Prisma models property the core marketplace entities:
-
-- **User**: account identity, role, profile, password hash, and optional avatar.
-- **Session**: refresh-token session metadata with expiry and revocation state.
-- **Property**: listing details, rent, deposit, dimensions, address, location, availability, and status.
-- **PropertyImage**: Cloudinary URL/public ID, primary-image flag, and display order.
-- **Favorite**: a unique tenant-to-property saved-property relationship.
-- **Enquiry**: tenant message, status, and tenant/property relationships.
-
-Property statuses are `DRAFT`, `PUBLISHED`, and `ARCHIVED`. Enquiry statuses are `PENDING`, `ACCEPTED`, `REJECTED`, and `CLOSED`. Users have the `TENANT` or `LANDLORD` role.
-
-The Prisma schema is at [`server/prisma/schema.prisma`](server/prisma/schema.prisma), and existing migration history is stored in [`server/prisma/migrations/`](server/prisma/migrations/).
-
-## API Overview
+## API
 
 The API is available at `http://localhost:5000/api` by default.
 
 | Prefix | Responsibility |
 | --- | --- |
 | `/api/health` | API liveness |
-| `/api/health/db` | PostgreSQL connectivity |
-| `/api/auth` | Registration, login, refresh, logout, current user, password change |
-| `/api/properties` | Public listings, landlord listing CRUD, status changes, and image management |
-| `/api/favorites` | Tenant saved-property operations |
-| `/api/enquiries` | Tenant enquiries and landlord enquiry management |
-| `/api/users` | Authenticated profile updates |
+| `/api/health/db` | Database connectivity |
+| `/api/auth` | Registration, login, refresh, logout, and password operations |
+| `/api/properties` | Public listings and landlord listing and image management |
+| `/api/favorites` | Tenant saved properties |
+| `/api/enquiries` | Tenant and landlord enquiry management |
+| `/api/users` | Authenticated profile operations |
 
-The exact request and response contracts are implemented in [`server/src/routes/`](server/src/routes/) and [`server/src/controllers/`](server/src/controllers/).
-
-Useful health endpoints:
+Health endpoints:
 
 - `GET /api/health`
 - `GET /api/health/db`
+
+Route and request details are in [`server/src/routes/`](server/src/routes/) and [`server/src/controllers/`](server/src/controllers/).
 
 ## Project Structure
 
 ```text
 dwello/
 ├── client/
+│   ├── public/
 │   ├── src/
-│   │   ├── components/       # Reusable layout, property, and UI components
-│   │   ├── hooks/            # React contexts and application state
+│   │   ├── components/
+│   │   ├── hooks/
 │   │   ├── pages/
-│   │   │   ├── auth/         # Login and registration
-│   │   │   ├── public/       # Property browsing and details
-│   │   │   ├── tenant/       # Tenant dashboard and account pages
-│   │   │   └── landlord/     # Listing and enquiry management
-│   │   ├── services/         # Axios client and API service modules
-│   │   ├── App.tsx           # Route and provider composition
-│   │   └── main.tsx          # React entry point
+│   │   └── services/
 │   └── package.json
 ├── server/
 │   ├── prisma/
-│   │   ├── schema.prisma     # Database schema
-│   │   └── migrations/       # Migration history
-│   └── src/
-│       ├── config/           # Environment validation
-│       ├── controllers/      # HTTP request handlers
-│       ├── lib/              # Prisma and Cloudinary setup
-│       ├── middleware/       # Authentication, uploads, validation, errors
-│       ├── routes/           # Express route definitions
-│       ├── services/         # External-service integration
-│       ├── utils/            # Shared authentication utilities
-│       ├── validators/       # Zod schemas
-│       ├── app.ts            # Express application
-│       └── server.ts         # API process entry point
+│   │   ├── migrations/
+│   │   └── schema.prisma
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── lib/
+│   │   ├── middleware/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── utils/
+│   │   └── validators/
+│   └── package.json
 └── README.md
 ```
 
@@ -190,11 +105,9 @@ dwello/
 - Node.js 20 or newer
 - npm
 - PostgreSQL
-- A Cloudinary account with cloud name, API key, and API secret
+- A Cloudinary account
 
 ### 1. Install dependencies
-
-From the repository root:
 
 ```powershell
 cd client
@@ -206,173 +119,136 @@ npm install
 
 ### 2. Configure the server
 
-In `server/`, create `.env` from the example:
+Create `server/.env` from the public-safe example:
 
 ```powershell
+cd server
 Copy-Item .env.example .env
 ```
 
-Fill in the required PostgreSQL, JWT, frontend, and Cloudinary values described below.
+Replace every placeholder with values for your local environment.
 
-### 3. Set up the database
-
-From `server/`:
+### 3. Set up PostgreSQL
 
 ```powershell
+cd server
 npx prisma generate
 npx prisma migrate dev
 ```
 
-To inspect the database interactively:
-
-```powershell
-npx prisma studio
-```
+Use `npx prisma studio` to inspect the database.
 
 ### 4. Configure the client
 
-The client uses `http://localhost:5000/api` by default. To use another API URL, create `client/.env`:
+The client uses `/api` by default. For a separate API origin, create `client/.env`:
 
 ```dotenv
 VITE_API_URL=http://localhost:5000/api
 ```
 
-### 5. Run both applications
+### 5. Start development
 
-Start the API:
+In one terminal:
 
 ```powershell
 cd server
 npm run dev
 ```
 
-Start the client in a separate terminal:
+In another terminal:
 
 ```powershell
 cd client
 npm run dev
 ```
 
-Open the Vite URL shown in the terminal, normally `http://localhost:5173`.
+Open `http://localhost:5173`, or the URL printed by Vite.
 
 ## Environment Variables
 
-### Server: `server/.env`
+Never commit real values, `.env` files, database backups, access tokens, or Cloudinary credentials.
 
-| Variable | Required | Example / notes |
+### `server/.env`
+
+| Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `JWT_ACCESS_SECRET` | Yes | Long, random secret for access tokens |
-| `JWT_ACCESS_EXPIRES_IN` | No | Default: `15m` |
-| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | No | Default: `7` |
-| `PORT` | No | Default: `5000` |
-| `CLIENT_URL` | Yes in production | Frontend origin, for example `http://localhost:5173` |
+| `JWT_ACCESS_SECRET` | Yes | Random secret of at least 32 characters |
+| `JWT_ACCESS_EXPIRES_IN` | No | Access-token lifetime; defaults to `15m` |
+| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | No | Refresh-session lifetime; defaults to `7` |
+| `PORT` | No | API port; defaults to `5000` |
+| `CLIENT_URL` | Yes in production | Exact frontend origin |
 | `NODE_ENV` | No | `development`, `test`, or `production` |
 | `CLOUDINARY_CLOUD_NAME` | Yes | Cloudinary cloud name |
 | `CLOUDINARY_API_KEY` | Yes | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Yes | Cloudinary API secret |
 
-Example server configuration:
+The example file is [`server/.env.example`](server/.env.example). It contains placeholders only.
 
-```dotenv
-DATABASE_URL=postgresql://postgres:password@localhost:5432/dwello
-JWT_ACCESS_SECRET=replace-with-a-long-random-secret
-JWT_ACCESS_EXPIRES_IN=15m
-REFRESH_TOKEN_EXPIRES_IN_DAYS=7
-PORT=5000
-CLIENT_URL=http://localhost:5173
-NODE_ENV=development
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-```
+### `client/.env`
 
-Do not commit real secrets or `.env` files.
-
-### Client: `client/.env`
-
-| Variable | Required | Example |
+| Variable | Required | Purpose |
 | --- | --- | --- |
-| `VITE_API_URL` | No | `http://localhost:5000/api` |
+| `VITE_API_URL` | No | API base URL; defaults to `/api` |
 
-## Development Commands
+Do not place private credentials in `VITE_*` variables. Vite exposes these variables to browser code.
+
+## Commands
 
 ### Client
 
-Run from `client/`:
-
 ```powershell
-npm run dev       # Start Vite development server
-npm run build     # Type-check and produce dist/
-npm run lint      # Run ESLint
-npm run preview   # Preview the production build
+cd client
+npm run dev
+npm run build
+npm run lint
+npm run preview
 ```
 
 ### Server
 
-Run from `server/`:
-
 ```powershell
-npm run dev       # Start with tsx watch
-npm run build     # Compile TypeScript to dist/
-npm start         # Run the compiled server
+cd server
+npm run dev
+npm run build
+npm start
 npx prisma generate
 npx prisma migrate dev
 npx prisma migrate deploy
 npx prisma studio
 ```
 
-## Production Build
+## Deployment
 
-Build the client and server independently:
-
-```powershell
-cd client
-npm run build
-
-cd ..\server
-npm run build
-npm start
-```
-
-For deployment:
-
-- Set `NODE_ENV=production`.
-- Set `CLIENT_URL` to the deployed frontend origin.
-- Set a persistent PostgreSQL `DATABASE_URL`.
+- Set all server environment variables in the hosting provider.
+- Use a persistent PostgreSQL database.
 - Run Prisma migrations before starting the server.
-- Set strong JWT and Cloudinary credentials.
-- Deploy `client/dist/` to a static host or integrate it with the same hosting provider.
-- Enable HTTPS and set cookie and CORS settings appropriate for your final domains.
+- Set `NODE_ENV=production`.
+- Set `CLIENT_URL` to the exact deployed frontend origin.
+- Configure HTTPS and final cookie/CORS domains.
+- Build the client and serve `client/dist/`.
+- Rotate credentials if a secret is ever committed or shared.
 
-## Security and Validation
+## Data Model
 
-- Passwords are hashed with bcryptjs.
-- Access tokens are short-lived bearer tokens.
-- Refresh tokens are represented as hashed session records and can be expired or revoked.
-- Protected API routes verify authentication and required roles.
-- CORS is restricted to `CLIENT_URL`.
-- Helmet adds common HTTP security headers.
-- Authentication routes use rate limiting.
-- Express JSON and URL-encoded request limits are set to `100kb`.
-- Prisma provides parameterized database access.
-- UUID route parameters and uploaded property images are validated.
-- Zod validators are used for application input.
+The Prisma schema is [`server/prisma/schema.prisma`](server/prisma/schema.prisma).
 
-## Troubleshooting
+- `User`: account, role, profile, password hash, and optional avatar
+- `Session`: hashed refresh-token session with expiry and revocation state
+- `Property`: listing details, location, rent, deposit, availability, and status
+- `PropertyImage`: Cloudinary image URL, public ID, primary flag, and sort order
+- `Favorite`: unique tenant-to-property relationship
+- `Enquiry`: tenant message and landlord-facing status
 
-### Server fails to start
+Property statuses are `DRAFT`, `PUBLISHED`, and `ARCHIVED`. Enquiry statuses are `PENDING`, `ACCEPTED`, `REJECTED`, and `CLOSED`.
 
-Confirm `server/.env` contains `DATABASE_URL`, `JWT_ACCESS_SECRET`, and valid Cloudinary variables. Verify that PostgreSQL is running and that the connection string points to an existing database.
+## Security
 
-### Database errors
-
-Run `npx prisma generate` after schema changes and `npx prisma migrate dev` to apply development migrations. Use `/api/health/db` to test database connectivity.
-
-### CORS or credential errors
-
-Make sure `CLIENT_URL` in `server/.env` exactly matches the client origin, including protocol and port. The client must use `withCredentials: true`, which is configured in the shared Axios instance.
-
-### Image upload failures
-
-Verify all three Cloudinary variables and ensure the selected image passes the server's upload and image-validation middleware.
+- Passwords are stored as bcrypt hashes.
+- Access tokens are short-lived and sent by bearer header.
+- Refresh tokens are hashed and stored as revocable sessions.
+- CORS allows only `CLIENT_URL`.
+- API routes validate authentication, roles, UUID parameters, uploads, and request bodies.
+- Helmet, body-size limits, and auth endpoint rate limiting are enabled.
+- Cloudinary credentials remain server-side; the browser receives signed upload operations only.
+- Environment files, generated Prisma output, dependencies, builds, backups, and local database dumps are ignored by Git.
