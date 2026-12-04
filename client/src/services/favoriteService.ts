@@ -19,16 +19,16 @@ export interface FavoriteProperty {
   images: {
     id: string;
     url: string;
-    publicId: string;
+    publicId: string | null;
     isPrimary: boolean;
     sortOrder: number;
     propertyId: string;
     createdAt: string;
   }[];
-  landlord: {
+  landlord?: {
     id: string;
     name: string;
-    avatarUrl: string | null;
+    avatarUrl?: string | null;
   };
   _count?: {
     favorites: number;

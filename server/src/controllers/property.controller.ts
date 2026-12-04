@@ -381,14 +381,17 @@ export const deleteProperty = async (
       return;
     }
 
-    // Delete the property and its related database records.
-    await prisma.property.delete({
-      where: {
-        id: propertyId,
-      },
-    });
+    if (existingProperty.images.some((image) => !image.publicId)) {
+      res.status(409).json({
+        success: false,
+        message:
+          "One or more property images are missing their Cloudinary reference. The property was not deleted.",
+      });
+      return;
+    }
 
-    // Clean up associated Cloudinary assets after database deletion.
+    // Remove external assets first so a failed cleanup does not orphan them
+    // after the property and its image references are deleted.
     const publicIds = existingProperty.images
       .map((image) => image.publicId)
       .filter((publicId): publicId is string => Boolean(publicId));
@@ -406,26 +409,43 @@ export const deleteProperty = async (
       )
       .filter((publicId): publicId is string => publicId !== null);
 
-    // Log failed cleanup attempts so they can be manually recovered.
     if (failedCleanupIds.length > 0) {
       console.error(
-        "Cloudinary cleanup failed for deleted property:",
+        "Cloudinary cleanup failed; property was not deleted:",
         propertyId,
         failedCleanupIds,
       );
+
+      res.status(502).json({
+        success: false,
+        message:
+          "Unable to remove all property images from storage. The property was not deleted; please retry.",
+        propertyId,
+        imageCleanup: {
+          total: publicIds.length,
+          deleted: publicIds.length - failedCleanupIds.length,
+          failed: failedCleanupIds.length,
+        },
+      });
+      return;
     }
+
+    // Delete the property and its related database records only after all
+    // associated Cloudinary assets have been removed.
+    await prisma.property.delete({
+      where: {
+        id: propertyId,
+      },
+    });
 
     res.status(200).json({
       success: true,
-      message:
-        failedCleanupIds.length === 0
-          ? "Property and associated images deleted successfully."
-          : "Property deleted successfully, but some images could not be removed from image storage.",
+      message: "Property and associated images deleted successfully.",
       propertyId,
       imageCleanup: {
         total: publicIds.length,
-        deleted: publicIds.length - failedCleanupIds.length,
-        failed: failedCleanupIds.length,
+        deleted: publicIds.length,
+        failed: 0,
       },
     });
   } catch (error) {

@@ -57,24 +57,6 @@ export const addFavorite = async (
       return;
     }
 
-    // Check whether the property is already favorited.
-    const existingFavorite = await prisma.favorite.findUnique({
-      where: {
-        tenantId_propertyId: {
-          tenantId,
-          propertyId,
-        },
-      },
-    });
-
-    if (existingFavorite) {
-      res.status(409).json({
-        success: false,
-        message: "Property is already in your favorites.",
-      });
-      return;
-    }
-
     const favorite = await prisma.favorite.create({
       data: {
         tenantId,
@@ -209,34 +191,20 @@ export const removeFavorite = async (
       return;
     }
 
-    const favorite = await prisma.favorite.findUnique({
+    const result = await prisma.favorite.deleteMany({
       where: {
-        tenantId_propertyId: {
-          tenantId,
-          propertyId,
-        },
-      },
-      select: {
-        id: true,
+        tenantId,
+        propertyId,
       },
     });
 
-    if (!favorite) {
+    if (result.count === 0) {
       res.status(404).json({
         success: false,
         message: "Favorite not found.",
       });
       return;
     }
-
-    await prisma.favorite.delete({
-      where: {
-        tenantId_propertyId: {
-          tenantId,
-          propertyId,
-        },
-      },
-    });
 
     res.status(200).json({
       success: true,

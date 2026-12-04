@@ -335,51 +335,70 @@ export async function uploadPropertyImages(
   const uploadedPublicIds: string[] = [];
 
   try {
-    // Step 2: Upload each file directly to Cloudinary.
-    // Sequential uploads let us track every successfully uploaded asset
-    // so that partial uploads can be cleaned up if a later upload fails.
-    for (let index = 0; index < files.length; index++) {
-      const file = files[index];
-      const signature = signatures[index];
+    // Step 2: Upload directly to Cloudinary in small batches.
+    const uploadBatchSize = 3;
 
-      const formData = new FormData();
+    for (
+      let batchStart = 0;
+      batchStart < files.length;
+      batchStart += uploadBatchSize
+    ) {
+      const batchFiles = files.slice(batchStart, batchStart + uploadBatchSize);
+      const results = await Promise.allSettled(
+        batchFiles.map(async (file, batchIndex) => {
+          const signature = signatures[batchStart + batchIndex];
+          const formData = new FormData();
 
-      formData.append("file", file);
-      formData.append("api_key", signature.apiKey);
-      formData.append("timestamp", String(signature.timestamp));
-      formData.append("public_id", signature.publicId);
-      formData.append("overwrite", "false");
-      formData.append("signature", signature.signature);
+          formData.append("file", file);
+          formData.append("api_key", signature.apiKey);
+          formData.append("timestamp", String(signature.timestamp));
+          formData.append("public_id", signature.publicId);
+          formData.append("overwrite", "false");
+          formData.append("signature", signature.signature);
 
-      const uploadResponse = await fetch(signature.uploadUrl, {
-        method: "POST",
-        body: formData,
-      });
+          const uploadResponse = await fetch(signature.uploadUrl, {
+            method: "POST",
+            body: formData,
+          });
 
-      let uploadData: CloudinaryUploadResponse;
+          if (uploadResponse.ok) {
+            uploadedPublicIds.push(signature.publicId);
+          }
 
-      try {
-        uploadData = (await uploadResponse.json()) as CloudinaryUploadResponse;
-      } catch {
-        throw new Error(
-          `Cloudinary returned an invalid response while uploading ${file.name}.`,
-        );
-      }
+          let uploadData: CloudinaryUploadResponse;
 
-      if (!uploadResponse.ok) {
-        throw new Error(
-          uploadData.error?.message ||
-            `Unable to upload ${file.name} to Cloudinary.`,
-        );
-      }
+          try {
+            uploadData =
+              (await uploadResponse.json()) as CloudinaryUploadResponse;
+          } catch {
+            throw new Error(
+              `Cloudinary returned an invalid response while uploading ${file.name}.`,
+            );
+          }
 
-      // Track the signed asset ID so it can be cleaned up if needed.
-      uploadedPublicIds.push(signature.publicId);
+          if (!uploadResponse.ok) {
+            throw new Error(
+              uploadData.error?.message ||
+                `Unable to upload ${file.name} to Cloudinary.`,
+            );
+          }
 
-      if (uploadData.public_id !== signature.publicId) {
-        throw new Error(
-          `Cloudinary returned an unexpected image reference for ${file.name}.`,
-        );
+          if (uploadData.public_id !== signature.publicId) {
+            throw new Error(
+              `Cloudinary returned an unexpected image reference for ${file.name}.`,
+            );
+          }
+
+        }),
+      );
+
+      const failedUpload = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+
+      if (failedUpload) {
+        throw failedUpload.reason;
       }
     }
 

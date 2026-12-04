@@ -197,13 +197,37 @@ export const finalizePropertyImageUploadsController = async (
       return;
     }
 
-    for (const publicId of publicIds) {
-      const verified = await verifyPropertyCloudinaryImage(
-        publicId,
-        propertyId,
+    const verificationBatchSize = 3;
+
+    for (
+      let batchStart = 0;
+      batchStart < publicIds.length;
+      batchStart += verificationBatchSize
+    ) {
+      const batchPublicIds = publicIds.slice(
+        batchStart,
+        batchStart + verificationBatchSize,
+      );
+      const verificationResults = await Promise.allSettled(
+        batchPublicIds.map((publicId) =>
+          verifyPropertyCloudinaryImage(publicId, propertyId),
+        ),
       );
 
-      verifiedAssets.push(verified);
+      verifiedAssets.push(
+        ...verificationResults.flatMap((result) =>
+          result.status === "fulfilled" ? [result.value] : [],
+        ),
+      );
+
+      const failedVerification = verificationResults.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+
+      if (failedVerification) {
+        throw failedVerification.reason;
+      }
     }
 
     const createdImages = await prisma.$transaction(async (tx) => {
